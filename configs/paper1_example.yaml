@@ -1,0 +1,9 @@
+# Paper 1 example analysis configuration.
+# Keep this public-safe. Private paths belong in local/ and should not be committed.
+
+analysis:
+  name: paper1_methods_validation_example
+  input_class: synthetic
+
+output:
+  directory: paper_analyses/paper1_methods_validation/outputs/example

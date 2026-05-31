@@ -1,0 +1,22 @@
+# Synthetic validation configuration template.
+
+phantom:
+  kind: straight_cylinder
+  shape: [64, 64, 64]
+  voxel_size_mm: [1.0, 1.0, 1.0]
+  radius_mm: 5.0
+  length_mm: 40.0
+
+scalar_field:
+  profile: radial_gradient
+  centre_value: 1.0
+  edge_value: 0.5
+  noise_sigma: 0.0
+
+validation:
+  sampling_radius_mm: 6.0
+  sampling_step_mm: 0.5
+  random_seed: 20260529
+
+output:
+  directory: outputs/synthetic_validation
