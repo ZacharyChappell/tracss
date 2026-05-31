@@ -1,0 +1,188 @@
+# Byte-compiled / cache files
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.nox/
+.tox/
+.coverage
+coverage.xml
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Build artefacts
+build/
+dist/
+*.egg-info/
+pip-wheel-metadata/
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Logs and runtime outputs
+logs/
+*.log
+*.out
+*.err
+
+# Local/private configuration
+local/
+.env
+.env.*
+*.local
+paths.yaml
+local_paths.yaml
+
+# Data directories
+data/
+raw/
+processed/
+derivatives/
+outputs/
+results/
+figures/private/
+tables/private/
+
+# Paper-analysis generated outputs
+paper_analyses/**/outputs/*
+paper_analyses/**/logs/*
+!paper_analyses/**/outputs/.gitkeep
+!paper_analyses/**/logs/.gitkeep
+
+# Large neuroimaging / scientific data files
+*.nii
+*.nii.gz
+*.mgz
+*.mgh
+*.img
+*.hdr
+*.trk
+*.tck
+*.fib
+*.bval
+*.bvec
+*.mat
+*.npy
+*.npz
+*.pkl
+*.pickle
+*.joblib
+*.h5
+*.hdf5
+*.feather
+*.parquet
+
+# Archives / compressed files
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+*.rar
+
+# Generated figures/tables unless deliberately added later
+paper/figures/*
+paper/tables/*
+!paper/figures/.gitkeep
+!paper/tables/.gitkeep
+
+# Credentials / secrets
+*password*
+*passwd*
+*secret*
+*token*
+*credential*
+*client_secret*
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+# MATLAB / compiled / binary artefacts
+*.mex*
+*.so
+*.dll
+*.dylib
+*.exe
+*.class
+pathdef.m
+
+# Temporary files
+tmp/
+temp/
+scratch/
+
+# ---- TraCSS local/private/generated exclusions ----
+
+# Local private material
+local/
+*.local
+*.private
+.env
+.env.*
+
+# Python/cache/build artefacts
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+*.egg-info/
+src/*.egg-info/
+build/
+dist/
+
+# Generated validation outputs
+validation/**/results/
+validation/**/outputs/
+validation/**/logs/
+validation/**/figures/*.png
+validation/**/figures/*.jpg
+validation/**/figures/*.jpeg
+validation/**/figures/*.svg
+validation/**/tables/*.tsv
+validation/**/tables/*.csv
+validation/**/metadata/*.json
+
+# Paper generated outputs
+paper/figures/*
+!paper/figures/.gitkeep
+paper/tables/*
+!paper/tables/.gitkeep
+paper_analyses/**/logs/*
+!paper_analyses/**/logs/.gitkeep
+paper_analyses/**/outputs/*
+!paper_analyses/**/outputs/.gitkeep
+
+# Neuroimaging and other large/private data
+*.nii
+*.nii.gz
+*.mgz
+*.mgh
+*.img
+*.hdr
+*.mat
+*.npy
+*.npz
+*.h5
+*.hdf5
+*.pkl
+*.pickle

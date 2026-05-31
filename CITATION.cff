@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use TraCSS, please cite the software and associated paper when available."
+title: "TraCSS: Tract-Centred Compressed Spatial Statistics"
+authors:
+  - family-names: "Chappell"
+    given-names: "Zachary"
+version: 0.0.0
+date-released: 2026-05-29
+license: MIT
+repository-code: "https://github.com/ZacharyChappell/tracss"
