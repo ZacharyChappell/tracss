@@ -1,0 +1,42 @@
+workflow: synthetic-validation
+synthetic_validation:
+  output_root: outputs/cli_synthetic_validation
+  overwrite: true
+  validation_config:
+    sampling_radius_mm: 4.0
+    sampling_step_mm: 1.0
+    interpolation_order: 1
+    write_outputs: true
+    feature_config:
+      edge_strategy: valid_extent
+      min_valid_fraction: 0.5
+  cases:
+    - name: straight_linear
+      noise_sigma: 0.0
+      shift_voxels: [0.0, 0.0, 0.0]
+      seed: 123
+      phantom_config:
+        kind: straight_cylinder
+        shape: [32, 32, 32]
+        spacing: [1.0, 1.0, 1.0]
+        radius_mm: 4.0
+        profile:
+          kind: linear_radial_decay
+          radius_mm: 4.0
+          centre_value: 1.0
+          edge_value: 0.2
+    - name: curved_noisy
+      noise_sigma: 0.03
+      shift_voxels: [0.0, 0.0, 0.0]
+      seed: 456
+      phantom_config:
+        kind: curved_cylinder
+        shape: [32, 32, 32]
+        spacing: [1.0, 1.0, 1.0]
+        radius_mm: 4.0
+        curve_amplitude_mm: 3.0
+        profile:
+          kind: linear_radial_decay
+          radius_mm: 4.0
+          centre_value: 1.0
+          edge_value: 0.2
