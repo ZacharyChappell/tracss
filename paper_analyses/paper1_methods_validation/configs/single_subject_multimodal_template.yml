@@ -1,0 +1,39 @@
+analysis: single_subject_multimodal_demo
+
+# Copy this file to local/single_subject_multimodal.yml and edit paths there.
+# Do not commit private paths or subject identifiers.
+
+input:
+  subject_id: demo_subject
+  manifest: local/single_subject_multimodal_manifest.tsv
+
+output:
+  root: paper_analyses/paper1_methods_validation/outputs/single_subject_multimodal
+  overwrite: true
+
+workflow:
+  skeleton_strategy: mask
+  normal_strategy: reference
+  sampling_radius_mm: 5.0
+  sampling_step_mm: 0.5
+  interpolation_order: 1
+  skeleton_threshold: 0.2
+  skeleton_min_distance_mm: 1.0
+  normal_sigma_mm: 1.0
+  min_gradient: 1.0e-8
+  min_curvature: 1.0e-10
+  write_outputs: true
+  write_qc_outputs: true
+  feature_config:
+    edge_strategy: valid_extent
+    min_valid_fraction: 0.5
+    include_distribution_features: true
+    include_polarity_features: true
+  qc_thresholds:
+    min_valid_fraction: 0.8
+    min_profile_width_mm: 1.0
+    warn_feature_failure_fraction: 0.1
+
+figures:
+  enabled: true
+  formats: [png]

@@ -1,0 +1,48 @@
+workflow: synthetic-validation
+synthetic_validation:
+  output_root: validation/synthetic/results/core_validation
+  overwrite: true
+
+  validation_config:
+    sampling_radius_mm: 5.0
+    sampling_step_mm: 1.0
+    interpolation_order: 1
+    write_outputs: true
+    feature_config:
+      edge_strategy: valid_extent
+      min_valid_fraction: 0.5
+
+  case_grid:
+    seed: 20260531
+    phantom_defaults:
+      shape: [48, 48, 48]
+      spacing: [1.0, 1.0, 1.0]
+      curve_amplitude_mm: 5.0
+      width_amplitude_fraction: 0.35
+      crossing_angle_degrees: 60.0
+
+    phantom_kinds:
+      - straight_cylinder
+      - curved_cylinder
+      - variable_width_cylinder
+      - crossing_cylinders
+
+    radii_mm:
+      - 5.0
+
+    noise_sigma:
+      - 0.0
+      - 0.03
+
+    shift_voxels:
+      - [0.0, 0.0, 0.0]
+      - [0.5, 0.0, 0.0]
+
+    profiles:
+      - kind: linear_radial_decay
+        centre_value: 1.0
+        edge_value: 0.2
+      - kind: asymmetric_linear
+        centre_value: 1.0
+        edge_value: 0.2
+        asymmetry: 0.25

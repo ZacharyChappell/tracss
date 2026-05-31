@@ -1,0 +1,30 @@
+workflow: geometry-validation
+
+geometry_validation:
+  output_root: validation/synthetic/results/geometry_validation
+  overwrite: true
+
+  normal_sigma_mm: [0.75, 1.0, 1.5]
+  skeleton_distance_tolerance_mm: 1.5
+
+  case_grid:
+    seed: 20260531
+    phantom_defaults:
+      shape: [48, 48, 48]
+      spacing: [1.0, 1.0, 1.0]
+      curve_amplitude_mm: 5.0
+      width_amplitude_fraction: 0.35
+      crossing_angle_degrees: 60.0
+    phantom_kinds:
+      - straight_cylinder
+      - curved_cylinder
+      - variable_width_cylinder
+      - crossing_cylinders
+    radii_mm: [5.0]
+    noise_sigma: [0.0]
+    shift_voxels:
+      - [0.0, 0.0, 0.0]
+    profiles:
+      - kind: linear_radial_decay
+        centre_value: 1.0
+        edge_value: 0.2
