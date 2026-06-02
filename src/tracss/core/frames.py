@@ -2,7 +2,8 @@
 
 A single Hessian or gradient-derived normal vector is not sufficient for signed
 cross-sectional TraCSS features. It may be perpendicular to the tract but still
-rotate within the normal plane. That makes signed left/right or asymmetry features anatomically ambiguous.
+rotate within the normal plane. That makes signed left/right or asymmetry features
+anatomically ambiguous.
 
 This module constructs an explicit local frame:
 
@@ -92,8 +93,10 @@ def estimate_ordered_tangents(
 ) -> FloatArray:
     """Estimate local tangents from ordered skeleton coordinates.
 
-    Tangents are estimated by one-sided differences at endpoints and central differences in the interior.
-    Coordinates are voxel-index coordinates; spacing converts them to physical mm before tangent estimation.
+    Tangents are estimated by one-sided differences at endpoints and
+     central differences in the interior.
+    Coordinates are voxel-index coordinates; spacing converts them to
+     physical mm before tangent estimation.
     """
 
     coords = np.asarray(coordinates, dtype=float)

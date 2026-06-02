@@ -1,6 +1,8 @@
 """single-subject multimodal TraCSS demo.
 
-This script is manifest-driven. It expects already aligned, post-processed scalar maps and does not reconstruct diffusion or GRE/QSM maps.
+This script is manifest-driven.
+It expects already aligned, post-processed scalar maps and
+ does not reconstruct diffusion or GRE/QSM maps.
 """
 
 # ruff: noqa: E402
@@ -124,7 +126,8 @@ def main(argv: list[str] | None = None) -> int:
             if "map_name" in result.feature_table
             else [],
             "note": (
-                "Technical demonstration only. Do not treat as biological evidence or publish private image-derived outputs without review."
+                "Technical demonstration only. Do not treat as biological evidence or \
+                  publish private image-derived outputs without review."
             ),
         },
         output_root / result.subject_id / "single_subject_demo_metadata.json",

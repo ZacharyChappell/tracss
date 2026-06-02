@@ -1,25 +1,31 @@
 """Profile-level edge detection for TraCSS.
 
-These functions detect *profile edges*, not complete anatomical tract-boundary surfaces.
-A profile edge is an operational left/right location selected from a sampled signed profile.
+These functions detect *profile edges*, not complete anatomical tract-boundary
+ surfaces.A profile edge is an operational left/right location selected from a
+ sampled signed profile.
 
 Implemented strategies
 ----------------------
 ``valid_extent``
-    Select the most negative and most positive valid support samples. This is a mask/support-boundary strategy.
+    Select the most negative and most positive valid support samples. This is a mask/
+     support-boundary strategy.
 
 ``gradient_peak``
-    Select the side-specific strongest single first-difference transition. This is a simple scalar-transition baseline and is NOT the main tissue-boundary detector.
+    Select the side-specific strongest single first-difference transition. This is a
+     simple scalar-transition baseline and is NOT the main tissue-boundary detector.
 
 ``threshold_crossing``
-    Select side-specific crossing points at a fraction between the centre value and the side endpoint value.
+    Select side-specific crossing points at a fraction between the centre value and the
+     side endpoint value.
 
 ``half_max``
     Special case of ``threshold_crossing`` using a 0.5 fraction.
 
 ``boundary_change_point``
-    Select side-specific candidate boundaries that maximise a local two-window regime-change score.
-    This is intended to approximate a visually interpretable tissue-contrast edge: a stable transition between an inner profile regime and an outer profile regime, not merely an isolated spike.
+    Select side-specific candidate boundaries that maximise a local two-window
+     regime-change score. This is intended to approximate a visually interpretable
+     tissue-contrast edge: a stable transition between aninner profile regime and an
+     outer profile regime, not merely an isolated spike.
 """
 
 from __future__ import annotations

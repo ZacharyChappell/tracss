@@ -1,6 +1,8 @@
 """Legacy diagnostic for Hessian/reference normal-axis instability.
 
-This is not canonical TraCSS geometry validation. I've retained it only so as to inspect the failure mode that motivated graph-frame geometry.
+This is not canonical TraCSS geometry validation.
+I've retained it only so as to inspect the failure mode that motivated
+graph-frame geometry.
 """
 
 # ruff: noqa: E402

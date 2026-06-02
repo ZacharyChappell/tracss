@@ -13,7 +13,9 @@ ROOTS = {
     "effect": Path("validation/synthetic/results/effect_injection_validation"),
     "sampling": Path("validation/synthetic/results/sampling_sensitivity"),
     "noise": Path("validation/synthetic/results/noise_replicates"),
-    "graph_frames": Path("validation/synthetic/results/geometry_validation/graph_frames"),
+    "graph_frames": Path(
+        "validation/synthetic/results/geometry_validation/graph_frames"
+    ),
 }
 
 

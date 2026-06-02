@@ -1,7 +1,9 @@
 """Subject-level TraCSS workflow.
 
-This module is a thin orchestration layer that loads a subject record, validates image geometry, constructs or reads a skeleton support, estimates or reads local sampling directions,
- samples scalar maps, extracts features, and writes standard outputs.
+This module is a thin orchestration layer that loads a subject record,
+validates image geometry, constructs or reads a skeleton support,
+estimates or reads local sampling directions, samples scalar maps,
+extracts features, and writes standard outputs.
 """
 
 from __future__ import annotations

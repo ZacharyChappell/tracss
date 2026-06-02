@@ -1,7 +1,10 @@
 """Run known-effect synthetic validation for TraCSS.
 
-This analysis creates paired control/case synthetic phantoms with known changes in centre value, edge value, asymmetry, width, or profile shape.
-It then runs TraCSS and simple benchmark comparators so that recovery can be assessed by effect class rather than only by case-level absolute error.
+This analysis creates paired control/case synthetic phantoms with known
+ changes in centre value, edge value, asymmetry, width, or profile shape.
+
+It then runs TraCSS and simple benchmark comparators so that recovery can
+ be assessed by effect class rather than only by case-level absolute error.
 """
 
 from __future__ import annotations

@@ -8,9 +8,14 @@ This analysis compares operational profile-edge definitions:
 - half_max.
 
 The reference target is not a hand-waved anatomical boundary but is detector-specific.
-For each case and strategy, the reference edge is produced by applying the same profile-edge detector to the clean analytic scalar profile sampled on the same offset grid.
-This tests how robustly each strategy recovers its own defined estimand under curvature, width variation, crossings, noise, and misregistration.
-It should not be interpreted as proof that the detected edge is an anatomical tract boundary!
+For each case and strategy, the reference edge is produced by applying the same
+ profile-edge detector to the clean analytic scalar profile sampled on the same offset
+ grid.
+
+This tests how robustly each strategy recovers its own defined estimand under curvature,
+width variation, crossings, noise, and misregistration.
+It should not be interpreted as proof that the detected edge is an anatomical tract
+ boundary!
 
 """
 

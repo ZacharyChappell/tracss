@@ -1,10 +1,15 @@
 """Skeleton ordering utilities for tract-centred TraCSS frames.
 
-Signed cross-sectional features require an ordered tract segment. A branched or unordered skeleton mask is not sufficient because frame continuity, left/right
-asymmetry, and skeleton-wise cluster interpretation depend on a consistent within-tract coordinate.
+Signed cross-sectional features require an ordered tract segment. A branched or
+ unordered skeleton mask is not sufficient because frame continuity, left/right
+ asymmetry, and skeleton-wise cluster interpretation depend on a consistent
+ within-tract coordinate.
 
-This module, therefore, provides a strict single-path ordering primitive. It is appropriate for synthetic phantoms, tract-specific skeleton masks, or already
-segmented tract branches. It intentionally rejects junctions and disconnected skeletons.
+This module, therefore, provides a strict single-path ordering primitive. It is
+ appropriate for synthetic phantoms, tract-specific skeleton masks, or already
+ segmented tract branches. It intentionally rejects junctions and disconnected
+ skeletons.
+
 """
 
 from __future__ import annotations

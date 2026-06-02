@@ -1,8 +1,11 @@
 """Run simple benchmark comparators on synthetic TraCSS cases.
 
-This script computes ROI, centreline-only, voxelwise, and TBSS-like skeleton ingestion baselines directly from synthetic phantoms.
-TBSS-like output here is not FSL TBSS; it is only an ingestion-format smoke test using the known synthetic skeleton.
-External FSL/TBSS benchmarking should be run separately and then ingested through ``tracss.benchmarks.tbss``.
+This script computes ROI, centreline-only, voxelwise, and TBSS-like skeleton
+ingestion baselines directly from synthetic phantoms.
+TBSS-like output here is not FSL TBSS; it is only an ingestion-format smoke-
+test using the known synthetic skeleton.
+External FSL/TBSS benchmarking should be run separately and then ingested
+through ``tracss.benchmarks.tbss``.
 """
 
 # ruff: noqa: E402

@@ -8,7 +8,9 @@ Canonical geometry validation tests the deployable TraCSS geometry model:
       -> reference-guided continuous frame per segment
       -> junction-aware signed sampling support
 
-Legacy Hessian/reference normal-axis checks are intentionally not part of the canonical geometry validation because I found those axes to be unstable for signed anatomical asymmetry.
+Legacy Hessian/reference normal-axis checks are intentionally not part of
+ the canonical geometry validation because I found those axes to be
+ unstable for signed anatomical asymmetry.
 
 """
 
