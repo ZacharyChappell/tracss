@@ -1,10 +1,22 @@
 cff-version: 1.2.0
-message: "If you use TraCSS, please cite the software and associated paper when available."
+message: "If you use TraCSS, please cite the archived software snapshot and associated paper when available."
 title: "TraCSS: Tract-Centred Compressed Spatial Statistics"
 authors:
   - family-names: "Chappell"
     given-names: "Zachary"
-version: 0.0.0
-date-released: 2026-05-29
+    orcid: "https://orcid.org/0000-0001-8438-6374"
+version: "0.1.0-alpha.2"
+date-released: 2026-06-02
+doi: "10.5281/zenodo.20511199"
 license: MIT
 repository-code: "https://github.com/ZacharyChappell/tracss"
+url: "https://github.com/ZacharyChappell/tracss"
+abstract: "TraCSS is a Python package for tract-centred cross-sectional profiling of white-matter MRI scalar maps, with synthetic validation workflows, benchmark comparisons, and manuscript-facing analysis scripts."
+keywords:
+  - neuroimaging
+  - MRI
+  - white matter
+  - tract profiling
+  - diffusion MRI
+  - quantitative susceptibility mapping
+  - Python
