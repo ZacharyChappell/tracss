@@ -186,3 +186,35 @@ paper_analyses/**/outputs/*
 *.hdf5
 *.pkl
 *.pickle
+
+# Python/build artefacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+
+# Local working files and generated outputs
+local/**
+outputs/
+results/
+logs/
+paper_analyses/**/outputs/**
+paper_analyses/**/logs/**
+validation/**/results/**
+
+# Neuroimaging and large derived files
+*.nii
+*.nii.gz
+*.mgz
+*.mgh
+*.img
+*.hdr
+*.mat
+
+# Keep intentional placeholders
+!**/.gitkeep
+!local/README.md
