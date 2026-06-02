@@ -1,8 +1,6 @@
 """Run grid-based synthetic TraCSS validation experiments.
 
-This script expands a compact YAML case grid into explicit synthetic validation
-cases and then calls the public TraCSS workflow layer. It is intended for
-methods-paper validation runs, not for private data processing.
+This script expands a compact YAML case grid into explicit synthetic validation cases and then calls the TraCSS workflow layer.
 """
 
 from __future__ import annotations
