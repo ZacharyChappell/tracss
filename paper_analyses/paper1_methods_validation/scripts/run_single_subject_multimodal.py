@@ -1,12 +1,9 @@
-"""Run a private single-subject multimodal TraCSS demonstration.
+"""single-subject multimodal TraCSS demo.
 
-This script is intentionally manifest-driven. It expects already aligned,
-post-processed scalar maps and does not reconstruct diffusion or GRE/QSM maps.
-Private paths should live in local/*.yml and local/*.tsv.
+This script is manifest-driven. It expects already aligned, post-processed scalar maps and does not reconstruct diffusion or GRE/QSM maps.
 """
 
 # ruff: noqa: E402
-
 
 from __future__ import annotations
 
@@ -64,6 +61,19 @@ def main(argv: list[str] | None = None) -> int:
     workflow_section = required_section(config, "workflow")
 
     manifest_path = input_section["manifest"]
+
+    if args.validate_only:
+        try:
+            manifest = read_manifest(manifest_path, require_exists=True)
+        except FileNotFoundError as exc:
+            print(f"Validation failed: {exc}")
+            return 1
+
+        print(f"Loaded config: {args.config}")
+        print(f"Loaded manifest: {manifest_path}")
+        print(f"Scalar maps: {manifest.scalar_map_names()}")
+        return 0
+
     manifest = read_manifest(manifest_path, require_exists=True)
 
     if args.subject_index < 0 or args.subject_index >= len(manifest.records):
@@ -74,12 +84,6 @@ def main(argv: list[str] | None = None) -> int:
 
     output_root = Path(args.output_root or output_section["root"])
     overwrite = bool(args.overwrite or output_section.get("overwrite", False))
-
-    if args.validate_only:
-        print(f"Loaded config: {args.config}")
-        print(f"Loaded manifest: {manifest_path}")
-        print(f"Scalar maps: {manifest.scalar_map_names()}")
-        return 0
 
     workflow_config = subject_config_from_section(workflow_section)
     result = run_subject_tracss(
@@ -120,8 +124,7 @@ def main(argv: list[str] | None = None) -> int:
             if "map_name" in result.feature_table
             else [],
             "note": (
-                "Technical demonstration only. Do not treat as biological "
-                "evidence or publish private image-derived outputs without review."
+                "Technical demonstration only. Do not treat as biological evidence or publish private image-derived outputs without review."
             ),
         },
         output_root / result.subject_id / "single_subject_demo_metadata.json",
