@@ -21,6 +21,13 @@ from tracss.core.features import (
     extract_profile_features,
     feature_columns,
 )
+from tracss.core.frames import (
+    CrossSectionFrame,
+    build_reference_guided_frame,
+    compare_frames,
+    estimate_ordered_tangents,
+    frame_quality_summary,
+)
 from tracss.core.geometry import (
     ImageGrid,
     align_vector_signs,
@@ -52,6 +59,10 @@ from tracss.core.normals import (
     normals_at_coordinates,
     regularise_normal_field,
 )
+from tracss.core.ordering import (
+    OrderedSkeletonPath,
+    order_single_path_skeleton,
+)
 from tracss.core.profiles import (
     ProfileSamples,
     interpolate_profile_at_zero,
@@ -76,20 +87,39 @@ from tracss.core.skeleton import (
     skeleton_neighbour_count,
     skeletonise_mask,
 )
+from tracss.core.tract_graph import (
+    GraphFrameResult,
+    SegmentedSkeleton,
+    SkeletonGraph,
+    SkeletonSegment,
+    build_graph_segment_frames,
+    build_skeleton_graph,
+    segment_skeleton_graph,
+)
 
 __all__ = [
+    "CrossSectionFrame",
     "FeatureExtractionConfig",
     "FeatureMatrix",
+    "GraphFrameResult",
     "ImageGrid",
     "NormalFieldResult",
+    "OrderedSkeletonPath",
     "PCACompression",
     "ProfileSamples",
+    "SegmentedSkeleton",
+    "SkeletonGraph",
     "SkeletonResult",
+    "SkeletonSegment",
     "add_feature_zscores",
     "aggregate_features",
     "align_vector_signs",
+    "build_graph_segment_frames",
+    "build_reference_guided_frame",
+    "build_skeleton_graph",
     "canonicalise_vector_sign",
     "classify_skeleton_topology",
+    "compare_frames",
     "coordinates_from_skeleton",
     "describe_skeleton",
     "distance_to_background",
@@ -97,10 +127,12 @@ __all__ = [
     "estimate_normals_from_gradient",
     "estimate_normals_from_hessian",
     "estimate_normals_from_reference",
+    "estimate_ordered_tangents",
     "extract_features_for_maps",
     "extract_profile_features",
     "feature_columns",
     "fit_pca",
+    "frame_quality_summary",
     "gaussian_gradient",
     "hessian_eigh",
     "hessian_matrix",
@@ -112,6 +144,7 @@ __all__ = [
     "non_maximum_suppression_along_vectors",
     "normalise_vectors",
     "normals_at_coordinates",
+    "order_single_path_skeleton",
     "physical_offsets_to_voxel_offsets",
     "profile_derivative",
     "profile_valid_fraction",
@@ -123,6 +156,7 @@ __all__ = [
     "sample_image",
     "sample_multiple_maps",
     "sample_profiles",
+    "segment_skeleton_graph",
     "skeleton_from_mask",
     "skeleton_from_scalar_ridge",
     "skeleton_neighbour_count",
