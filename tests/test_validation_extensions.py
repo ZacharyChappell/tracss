@@ -155,8 +155,13 @@ def test_geometry_validation_tiny(tmp_path: Path) -> None:
     config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
 
     assert script.main(["--config", str(config_path), "--overwrite"]) == 0
-    assert (output_root / "tables" / "geometry_metrics.tsv").exists()
-    assert (output_root / "tables" / "geometry_point_errors.tsv").exists()
+    assert (
+        output_root / "graph_frames" / "tables" / "graph_frame_summary.tsv"
+    ).exists()
+    assert (
+        output_root / "graph_frames" / "tables" / "graph_frame_segments.tsv"
+    ).exists()
+    assert (output_root / "graph_frames" / "tables" / "graph_frame_points.tsv").exists()
 
 
 def test_single_subject_multimodal_validate_only(tmp_path: Path) -> None:

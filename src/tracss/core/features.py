@@ -35,6 +35,7 @@ class FeatureExtractionConfig:
             "gradient_peak",
             "threshold_crossing",
             "half_max",
+            "boundary_change_point",
         }
         if self.edge_strategy not in valid_strategies:
             raise ValueError(f"Unknown edge strategy: {self.edge_strategy!r}.")

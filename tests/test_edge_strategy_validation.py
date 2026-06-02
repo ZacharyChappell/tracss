@@ -46,6 +46,7 @@ def test_edge_strategy_validation_scripts_end_to_end(tmp_path: Path) -> None:
             "strategies": [
                 {"name": "valid_extent"},
                 {"name": "half_max"},
+                {"name": "boundary_change_point"},
                 {
                     "name": "threshold_crossing",
                     "threshold_fractions": [0.5],
