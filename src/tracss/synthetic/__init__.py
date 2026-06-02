@@ -16,12 +16,18 @@ from tracss.synthetic.phantoms import (
     make_variable_width_cylinder,
 )
 from tracss.synthetic.scalar_fields import ScalarProfile
+from tracss.synthetic.topology import (
+    TopologyPhantomConfig,
+    make_topology_phantom,
+    topology_skeleton,
+)
 
 __all__ = [
     "PhantomConfig",
     "PhantomGroundTruth",
     "ScalarProfile",
     "SyntheticPhantom",
+    "TopologyPhantomConfig",
     "add_gaussian_noise",
     "add_partial_volume_shell",
     "bias_field",
@@ -29,6 +35,8 @@ __all__ = [
     "make_curved_cylinder",
     "make_phantom",
     "make_straight_cylinder",
+    "make_topology_phantom",
     "make_variable_width_cylinder",
     "shift_image",
+    "topology_skeleton",
 ]
