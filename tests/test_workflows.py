@@ -348,3 +348,80 @@ def test_synthetic_validation_can_run_without_writing() -> None:
 
     assert not result.case_table.empty
     assert result.metadata["n_cases"] == 1
+
+
+def test_run_subject_tracss_with_frame_strategy_uses_stable_ordered_axis(
+    tmp_path: Path,
+) -> None:
+    record = write_phantom_subject(tmp_path)
+
+    result = run_subject_tracss(
+        record,
+        config=SubjectWorkflowConfig(
+            skeleton_strategy="provided",
+            normal_strategy="frame",
+            sampling_radius_mm=4.0,
+            sampling_step_mm=1.0,
+            write_outputs=False,
+        ),
+    )
+
+    assert result.metadata["frame"]["strategy"] == "reference_guided_continuous_frame"
+    assert result.metadata["frame"]["valid_fraction"] == 1.0
+    assert result.metadata["frame"]["max_twist_angle_degrees"] <= 45.0
+    assert result.feature_table["qc_pass"].mean() > 0.5
+    assert result.normals.shape[1] == 3
+
+
+def test_run_subject_tracss_with_frame_graph_strategy_on_single_path(
+    tmp_path: Path,
+) -> None:
+    record = write_phantom_subject(tmp_path)
+
+    result = run_subject_tracss(
+        record,
+        config=SubjectWorkflowConfig(
+            skeleton_strategy="provided",
+            normal_strategy="frame_graph",
+            sampling_radius_mm=4.0,
+            sampling_step_mm=1.0,
+            write_outputs=False,
+        ),
+    )
+
+    assert result.metadata["frame"]["strategy"] == (
+        "reference_guided_graph_segment_frames"
+    )
+    assert result.metadata["frame"]["n_segments"] == 1
+    assert result.metadata["frame"]["n_junctions"] == 0
+    assert result.metadata["frame"]["sample_fraction"] == 1.0
+    assert "segment_id" in result.feature_table.columns
+    assert "segment_index" in result.feature_table.columns
+    assert "graph_node_index" in result.feature_table.columns
+    assert "frame_valid" in result.feature_table.columns
+    assert "segment_id" in result.profile_table.columns
+    assert "segment_index" in result.profile_table.columns
+    assert result.feature_table["segment_id"].nunique() == 1
+    assert result.profile_table["segment_id"].nunique() == 1
+    assert result.feature_table["frame_valid"].all()
+    assert result.feature_table["qc_pass"].mean() > 0.5
+
+
+def test_run_subject_tracss_with_frame_graph_rejects_too_short_segments(
+    tmp_path: Path,
+) -> None:
+    record = write_phantom_subject(tmp_path)
+
+    config = SubjectWorkflowConfig(
+        skeleton_strategy="provided",
+        normal_strategy="frame_graph",
+        graph_min_sample_nodes=10_000,
+        sampling_radius_mm=4.0,
+        sampling_step_mm=1.0,
+        write_outputs=False,
+    )
+
+    import pytest
+
+    with pytest.raises(ValueError, match="No valid unbranched skeleton segments"):
+        run_subject_tracss(record, config=config)
