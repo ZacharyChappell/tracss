@@ -1,21 +1,64 @@
 # TraCSS
 
-TraCSS: Tract-Centred Compressed Spatial Statistics.
+TraCSS is a Python package for tract-centred cross-sectional profiling of white-matter MRI scalar maps.
 
-This repository is being developed as a reusable Python method package for tract-centred cross-sectional profiling of white-matter MRI scalar maps, with synthetic validation, benchmark comparisons, and paper-supporting analyses.
+The method represents white-matter structure using skeleton or centreline-like support points, estimates local cross-sectional sampling frames, samples scalar maps around each support point, and summarises the resulting profiles as interpretable features. The current implementation focuses on method development, synthetic validation, benchmark comparisons, and reproducible analysis scripts for a first methods paper.
+
+## Current status
+
+TraCSS is under active development. The core package, synthetic phantoms, profile sampling, feature extraction, QC summaries, benchmark utilities, and paper-analysis scripts are in place. The main remaining work is to run the full validation matrix, review the resulting figures and tables, and refine the manuscript-facing analyses.
+
+## Installation
+
+Clone the repository and install it in editable mode:
+
+```bash
+git clone git@github.com:ZacharyChappell/tracss.git
+cd tracss
+pip install -e .
+```
+
+For development, install the optional test dependencies listed in `pyproject.toml`, then run:
+
+```bash
+ruff check .
+python -m pytest -q
+```
 
 ## Repository structure
 
-- `src/tracss/`: reusable TraCSS package.
-- `tests/`: unit and workflow tests.
-- `configs/`: public/default configuration templates.
-- `examples/`: minimal public API and CLI examples.
-- `validation/`: reusable synthetic validation and benchmark workflows.
-- `paper_analyses/`: manuscript-specific analysis scripts.
-- `paper/`: manuscript-facing figures, tables, and notes.
-- `docs/`: user, method, and developer documentation.
-- `local/`: private machine-specific files; ignored by Git.
+* `src/tracss/`: reusable Python package.
+* `tests/`: unit and workflow tests.
+* `examples/`: small synthetic examples and API demonstrations.
+* `configs/`: default and example configuration files.
+* `validation/`: synthetic validation and benchmark workflows.
+* `paper_analyses/`: analysis scripts for manuscript figures, tables, and readiness checks.
+* `paper/`: manuscript outline and figure/table manifests.
+* `docs/`: method notes, input assumptions, and validation plans.
 
-## Status
+## Method overview
 
-Early development. The method, validation suite, and manuscript analyses are under active construction.
+TraCSS is built around four steps:
+
+1. define skeleton or tract-centred support points;
+2. estimate local sampling directions or cross-sectional frames;
+3. sample scalar MRI maps across each local profile;
+4. extract centre, edge, width, gradient, asymmetry, distribution, polarity, and QC features.
+
+The method is intended for already preprocessed and spatially aligned scalar maps, such as diffusion-derived metrics, QSM, R2*, MT, or other white-matter MRI contrasts. It is not a reconstruction pipeline for diffusion MRI, GRE, or QSM data.
+
+## Validation
+
+The validation code uses synthetic phantoms with known ground truth, including straight and curved tracts, topology stress tests, controlled noise, misregistration, sampling sensitivity analyses, edge-strategy comparisons, and effect-injection experiments. Benchmark utilities include ROI, centreline, voxelwise, and TBSS-like skeleton-table comparators.
+
+## Paper analyses
+
+The `paper_analyses/` folder contains scripts for the first TraCSS methods and validation paper. These scripts use the package as a downstream user would, rather than defining reusable method code.
+
+## Citation
+
+A software citation file is included in `CITATION.cff`. A paper citation will be added once the methods manuscript is available.
+
+## Licence
+
+MIT Licence.

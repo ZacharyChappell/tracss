@@ -1,12 +1,27 @@
 #!/usr/bin/env python3
-# ruff: noqa: E501
-"""Prepare private single-subject multimodal inputs for the TraCSS paper demo.
+"""Prepare a local single-subject multimodal TraCSS manifest and config.
+
+This helper scans a processed imaging directory for commonly used white-matter
+MRI maps, checks that selected images share a grid, writes a subject manifest,
+and creates a matching config for the Paper 1 single-subject workflow.
 
 Typical use:
-    python path/to/make_single_subject_multimodal_inputs.py \
-        --data-root /mnt/h/ZC \
-        --space mni \
-        --subject-id single_subject_demo \
+    scripts=paper_analyses/paper1_methods_validation/scripts
+    python $scripts/make_single_subject_multimodal_inputs.py \
+        --data-root /path/to/processed_maps \
+        --space MNI \
+        --subject-id demo_subject \
+        --overwrite
+
+Explicit maps can be supplied when a dataset uses non-standard names:
+    python $scripts/make_single_subject_multimodal_inputs.py \
+        --data-root /path/to/processed_maps \
+        --reference-image sub-001/MNI/FA.nii.gz \
+        --mask-image sub-001/MNI/wm_mask.nii.gz \
+        --scalar-map FA=sub-001/MNI/FA.nii.gz \
+        --scalar-map MD=sub-001/MNI/MD.nii.gz \
+        --scalar-map QSM=sub-001/MNI/QSM.nii.gz \
+        --subject-id sub-001 \
         --overwrite
 """
 
@@ -14,7 +29,7 @@ from __future__ import annotations
 
 import argparse
 import csv
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,13 +42,17 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 @dataclass(frozen=True)
 class CandidateMap:
+    """Candidate image with one canonical output name and several path patterns."""
+
     name: str
-    relative_path: Path
+    patterns: tuple[Path, ...]
     role: str
 
 
 @dataclass(frozen=True)
 class ImageInfo:
+    """Small image-grid summary used for compatibility checks."""
+
     path: Path
     shape: tuple[int, ...]
     affine: np.ndarray
@@ -43,44 +62,82 @@ class ImageInfo:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Create a private TraCSS manifest/config from a processed "
-            "single-subject imaging tree."
+            "Create a local TraCSS manifest/config from a processed "
+            "single-subject MRI directory."
         )
     )
     parser.add_argument(
         "--data-root",
         required=True,
-        help="Root of the processed brain-imaging archive, e.g. /mnt/h/.../ZC.",
+        help="Root directory containing processed subject images.",
     )
     parser.add_argument(
         "--space",
-        choices=("mni", "dmri"),
-        default="mni",
-        help="Processed image-space preset to use.",
+        default="MNI",
+        help=(
+            "Image-space folder name used when searching standard layouts "
+            "(default: MNI)."
+        ),
     )
     parser.add_argument(
         "--subject-id",
-        default="single_subject_demo",
-        help="De-identified subject label to write into local config/manifest.",
+        default="demo_subject",
+        help="Subject label to write into the local config and manifest.",
+    )
+    parser.add_argument(
+        "--reference-image",
+        default=None,
+        help=(
+            "Optional reference image path. Relative paths are resolved under "
+            "--data-root."
+        ),
+    )
+    parser.add_argument(
+        "--mask-image",
+        default=None,
+        help=(
+            "Optional mask or tissue-probability image path. Relative paths "
+            "are resolved under --data-root."
+        ),
+    )
+    parser.add_argument(
+        "--skeleton-image",
+        default=None,
+        help=(
+            "Optional skeleton image path. When omitted, a straight in-mask "
+            "demonstration skeleton is created."
+        ),
+    )
+    parser.add_argument(
+        "--scalar-map",
+        action="append",
+        default=[],
+        metavar="NAME=PATH",
+        help=(
+            "Additional scalar map to include. May be repeated. Relative paths "
+            "are resolved under --data-root."
+        ),
     )
     parser.add_argument(
         "--output-dir",
         default="local/single_subject_multimodal_inputs",
-        help="Private local directory for generated mask and inventory.",
+        help="Local directory for generated mask, skeleton, and inventory files.",
     )
     parser.add_argument(
         "--manifest-out",
         default="local/single_subject_multimodal_manifest.tsv",
-        help="Private manifest path to write.",
+        help="Local manifest path to write.",
     )
     parser.add_argument(
         "--config-out",
         default="local/single_subject_multimodal.yml",
-        help="Private config path to write.",
+        help="Local config path to write.",
     )
     parser.add_argument(
         "--paper-output-root",
-        default="paper_analyses/paper1_methods_validation/outputs/single_subject_multimodal",
+        default=(
+            "paper_analyses/paper1_methods_validation/outputs/single_subject_multimodal"
+        ),
         help="Output root used by run_single_subject_multimodal.py.",
     )
     parser.add_argument(
@@ -90,83 +147,259 @@ def build_parser() -> argparse.ArgumentParser:
         help="Minimum number of scalar maps required to write the manifest.",
     )
     parser.add_argument(
+        "--mask-threshold",
+        type=float,
+        default=0.5,
+        help=(
+            "Threshold used when converting an existing mask or tissue-probability "
+            "image into the local binary analysis mask."
+        ),
+    )
+    parser.add_argument(
         "--demo-skeleton-axis",
         choices=("i", "j", "k"),
         default="k",
         help=(
-            "Array axis along which to create the private straight "
-            "single-path demonstration skeleton."
+            "Array axis along which to create a straight single-path "
+            "demonstration skeleton when --skeleton-image is not supplied."
         ),
     )
     parser.add_argument(
         "--demo-skeleton-min-length",
         type=int,
         default=32,
-        help="Minimum voxel length for the private demo skeleton.",
+        help="Minimum voxel length for the generated demonstration skeleton.",
     )
     parser.add_argument(
         "--overwrite",
         action="store_true",
-        help="Allow existing local manifest/config/mask files to be replaced.",
+        help="Allow existing manifest, config, mask, and skeleton files to be replaced",
     )
     return parser
 
 
-def candidate_maps(
+def path_patterns(
+    stem: str,
+    *,
+    subject_id: str,
+    space: str,
+) -> tuple[Path, ...]:
+    """Return common processed-imaging paths for one map stem."""
+
+    subject_variants = (
+        subject_id,
+        f"sub-{subject_id}",
+    )
+    filenames = (
+        f"{stem}.nii.gz",
+        f"{stem}.nii",
+        *(f"{prefix}_{stem}.nii.gz" for prefix in subject_variants),
+        *(f"{prefix}_{stem}.nii" for prefix in subject_variants),
+    )
+
+    directories = (
+        Path("."),
+        Path(space),
+        Path(stem),
+        Path(space) / stem,
+        *(Path(prefix) for prefix in subject_variants),
+        *(Path(prefix) / space for prefix in subject_variants),
+        *(Path(prefix) / stem for prefix in subject_variants),
+        *(Path(prefix) / space / stem for prefix in subject_variants),
+    )
+
+    patterns: list[Path] = []
+    seen: set[Path] = set()
+    for directory in directories:
+        for filename in filenames:
+            candidate = directory / filename
+            if candidate not in seen:
+                patterns.append(candidate)
+                seen.add(candidate)
+
+    return tuple(patterns)
+
+
+def make_candidate(
+    name: str,
+    stems: Sequence[str],
+    *,
+    role: str,
+    subject_id: str,
+    space: str,
+) -> CandidateMap:
+    patterns: list[Path] = []
+    seen: set[Path] = set()
+    for stem in stems:
+        for pattern in path_patterns(stem, subject_id=subject_id, space=space):
+            if pattern not in seen:
+                patterns.append(pattern)
+                seen.add(pattern)
+    return CandidateMap(name=name, patterns=tuple(patterns), role=role)
+
+
+def default_candidates(
+    *,
+    subject_id: str,
     space: str,
 ) -> tuple[list[CandidateMap], list[CandidateMap], list[CandidateMap]]:
-    """Return reference, mask, and scalar-map candidates for a processed tree."""
-
-    if space == "mni":
-        reference = [
-            CandidateMap(
-                "magnitude", Path("ZC/MMMM/MNI/magnitude.nii.gz"), "reference"
-            ),
-            CandidateMap("R2_star", Path("ZC/MMMM/MNI/R2_star.nii.gz"), "reference"),
-        ]
-        mask: list[CandidateMap] = []
-        scalars = [
-            CandidateMap("AI", Path("ZC/MMMM/MNI/AI.nii.gz"), "scalar"),
-            CandidateMap("FO", Path("ZC/MMMM/MNI/FO.nii.gz"), "scalar"),
-            CandidateMap("R2_star", Path("ZC/MMMM/MNI/R2_star.nii.gz"), "scalar"),
-            CandidateMap("chi_NDI", Path("ZC/MMMM/MNI/chi_NDI.nii.gz"), "scalar"),
-            CandidateMap("chi_TKD", Path("ZC/MMMM/MNI/chi_TKD.nii.gz"), "scalar"),
-            CandidateMap("magnitude", Path("ZC/MMMM/MNI/magnitude.nii.gz"), "scalar"),
-            CandidateMap("phase", Path("ZC/MMMM/MNI/phase.nii.gz"), "scalar"),
-        ]
-        return reference, mask, scalars
+    """Return generic processed-MRI candidates for reference, mask, and scalar maps."""
 
     reference = [
-        CandidateMap("dti_FA", Path("dMRI/6_dti/dti_FA.nii.gz"), "reference"),
-        CandidateMap(
-            "dti_FA_curated", Path("ZC/2_dMRI/eddy/dti_FA.nii.gz"), "reference"
+        make_candidate(
+            "FA",
+            ("FA", "dti_FA", "fwdti_FA"),
+            role="reference",
+            subject_id=subject_id,
+            space=space,
+        ),
+        make_candidate(
+            "T1w",
+            ("T1w_brain", "T1_brain", "T1w", "T1"),
+            role="reference",
+            subject_id=subject_id,
+            space=space,
         ),
     ]
-    mask = [
-        CandidateMap(
-            "b0_brain_mask",
-            Path("dMRI/2_b0_dmri/MMMM_ZC_b0_topup_unwarped_mean_brain_mask.nii.gz"),
-            "mask",
+
+    masks = [
+        make_candidate(
+            "wm_mask",
+            ("wm_mask", "white_matter_mask", "WM_mask", "brain_wm_mask"),
+            role="mask",
+            subject_id=subject_id,
+            space=space,
         ),
-        CandidateMap(
-            "nodif_brain_mask",
-            Path("ZC/2_dMRI/bedpostX/nodif_brain_mask.nii.gz"),
-            "mask",
+        make_candidate(
+            "wm_probability",
+            ("T1_brain_pve_2", "wm_pve", "WM_PVE", "white_matter_pve"),
+            role="mask",
+            subject_id=subject_id,
+            space=space,
+        ),
+        make_candidate(
+            "brain_mask",
+            ("brain_mask", "nodif_brain_mask", "FA_mask"),
+            role="mask",
+            subject_id=subject_id,
+            space=space,
         ),
     ]
+
     scalars = [
-        CandidateMap("dti_FA", Path("dMRI/6_dti/dti_FA.nii.gz"), "scalar"),
-        CandidateMap("dti_MD", Path("dMRI/6_dti/dti_MD.nii.gz"), "scalar"),
-        CandidateMap("dti_L1", Path("dMRI/6_dti/dti_L1.nii.gz"), "scalar"),
-        CandidateMap("dti_L2", Path("dMRI/6_dti/dti_L2.nii.gz"), "scalar"),
-        CandidateMap("dti_L3", Path("dMRI/6_dti/dti_L3.nii.gz"), "scalar"),
-        CandidateMap("fwdti_FA", Path("dMRI/MAP/fwdti_FA.nii"), "scalar"),
-        CandidateMap("fwdti_MD", Path("dMRI/MAP/fwdti_MD.nii"), "scalar"),
-        CandidateMap("fwdti_RD", Path("dMRI/MAP/fwdti_RD.nii"), "scalar"),
-        CandidateMap("fwdti_AD", Path("dMRI/MAP/fwdti_AD.nii"), "scalar"),
-        CandidateMap("fwdti_FW_volume", Path("dMRI/MAP/fwdti_FW_volume.nii"), "scalar"),
+        make_candidate(
+            "FA",
+            ("FA", "dti_FA", "fwdti_FA"),
+            role="scalar",
+            subject_id=subject_id,
+            space=space,
+        ),
+        make_candidate(
+            "MD",
+            ("MD", "dti_MD", "fwdti_MD"),
+            role="scalar",
+            subject_id=subject_id,
+            space=space,
+        ),
+        make_candidate(
+            "AD",
+            ("AD", "dti_AD", "dti_L1", "fwdti_AD"),
+            role="scalar",
+            subject_id=subject_id,
+            space=space,
+        ),
+        make_candidate(
+            "RD",
+            ("RD", "dti_RD", "fwdti_RD"),
+            role="scalar",
+            subject_id=subject_id,
+            space=space,
+        ),
+        make_candidate(
+            "FW",
+            ("FW", "FWV", "fwdti_FW", "fwdti_FWV", "free_water"),
+            role="scalar",
+            subject_id=subject_id,
+            space=space,
+        ),
+        make_candidate(
+            "QSM",
+            ("QSM", "qsm", "susceptibility", "chi"),
+            role="scalar",
+            subject_id=subject_id,
+            space=space,
+        ),
+        make_candidate(
+            "R2star",
+            ("R2star", "R2_star", "R2s", "R2star_map"),
+            role="scalar",
+            subject_id=subject_id,
+            space=space,
+        ),
+        make_candidate(
+            "MT",
+            ("MT", "MTR", "MTsat", "magnetisation_transfer"),
+            role="scalar",
+            subject_id=subject_id,
+            space=space,
+        ),
+        make_candidate(
+            "WM_PVE",
+            ("T1_brain_pve_2", "wm_pve", "WM_PVE", "white_matter_pve"),
+            role="scalar",
+            subject_id=subject_id,
+            space=space,
+        ),
+        make_candidate(
+            "lesion_distance",
+            ("lesion_distance", "distance_to_lesion"),
+            role="scalar",
+            subject_id=subject_id,
+            space=space,
+        ),
     ]
-    return reference, mask, scalars
+
+    return reference, masks, scalars
+
+
+def explicit_candidate(
+    *,
+    name: str,
+    path: Path,
+    role: str,
+) -> CandidateMap:
+    return CandidateMap(name=name, patterns=(path,), role=role)
+
+
+def parse_scalar_map_argument(value: str) -> CandidateMap:
+    if "=" not in value:
+        raise ValueError(
+            "--scalar-map must be supplied as NAME=PATH, for example "
+            "FA=sub-001/MNI/FA.nii.gz"
+        )
+    name, path = value.split("=", 1)
+    name = name.strip()
+    path = path.strip()
+    if not name or not path:
+        raise ValueError(f"Invalid --scalar-map value: {value!r}")
+    return explicit_candidate(name=name, path=Path(path), role="scalar")
+
+
+def resolve_under_root(root: Path, path: Path) -> Path:
+    path = path.expanduser()
+    if path.is_absolute():
+        return path
+    return root / path
+
+
+def display_path(path: Path, *, root: Path) -> str:
+    try:
+        return str(path.relative_to(root))
+    except ValueError:
+        try:
+            return str(path.relative_to(REPO_ROOT))
+        except ValueError:
+            return str(path)
 
 
 def load_image_info(path: Path) -> ImageInfo:
@@ -186,17 +419,54 @@ def same_grid(a: ImageInfo, b: ImageInfo, *, atol: float = 1e-4) -> bool:
 
 
 def first_existing(
-    root: Path, candidates: Iterable[CandidateMap]
-) -> tuple[CandidateMap, Path, ImageInfo] | None:
+    root: Path,
+    candidates: Iterable[CandidateMap],
+) -> tuple[CandidateMap, Path, ImageInfo, Path] | None:
+    checked: set[Path] = set()
     for candidate in candidates:
-        path = root / candidate.relative_path
-        if path.exists() and path.stat().st_size > 0:
-            try:
-                info = load_image_info(path)
-            except Exception:
+        for pattern in candidate.patterns:
+            path = resolve_under_root(root, pattern)
+            if path in checked:
                 continue
-            return candidate, path, info
+            checked.add(path)
+
+            if path.exists() and path.stat().st_size > 0:
+                try:
+                    info = load_image_info(path)
+                except Exception:
+                    continue
+                return candidate, path, info, pattern
     return None
+
+
+def image_row(
+    *,
+    candidate: CandidateMap,
+    selected_path: Path | None,
+    candidate_path: Path,
+    root: Path,
+    included: bool,
+    reason: str,
+    info: ImageInfo | None = None,
+) -> dict[str, str]:
+    shape = ""
+    voxel_sizes = ""
+    if info is not None:
+        shape = "x".join(str(x) for x in info.shape)
+        voxel_sizes = ",".join(f"{x:.6g}" for x in info.voxel_sizes)
+
+    return {
+        "map_name": candidate.name,
+        "role": candidate.role,
+        "candidate_path": str(candidate_path),
+        "selected_path": display_path(selected_path, root=root)
+        if selected_path is not None
+        else "",
+        "included": "1" if included else "0",
+        "reason": reason,
+        "shape": shape,
+        "voxel_sizes": voxel_sizes,
+    }
 
 
 def collect_scalar_maps(
@@ -209,91 +479,151 @@ def collect_scalar_maps(
     seen_names: set[str] = set()
 
     for candidate in candidates:
-        path = root / candidate.relative_path
-        row = {
-            "map_name": candidate.name,
-            "role": candidate.role,
-            "relative_path": str(candidate.relative_path),
-            "absolute_path": str(path.resolve()) if path.exists() else str(path),
-            "included": "0",
-            "reason": "",
-            "shape": "",
-            "voxel_sizes": "",
-        }
-
-        if candidate.name in seen_names:
-            row["reason"] = "duplicate_map_name"
-            inventory.append(row)
+        selected = first_existing(root, [candidate])
+        if selected is None:
+            first_pattern = candidate.patterns[0] if candidate.patterns else Path("")
+            inventory.append(
+                image_row(
+                    candidate=candidate,
+                    selected_path=None,
+                    candidate_path=first_pattern,
+                    root=root,
+                    included=False,
+                    reason="missing",
+                )
+            )
             continue
 
-        if not path.exists():
-            row["reason"] = "missing"
-            inventory.append(row)
+        selected_candidate, path, info, pattern = selected
+        if selected_candidate.name in seen_names:
+            inventory.append(
+                image_row(
+                    candidate=selected_candidate,
+                    selected_path=path,
+                    candidate_path=pattern,
+                    root=root,
+                    included=False,
+                    reason="duplicate_map_name",
+                    info=info,
+                )
+            )
             continue
-
-        if path.stat().st_size == 0:
-            row["reason"] = "zero_byte"
-            inventory.append(row)
-            continue
-
-        try:
-            info = load_image_info(path)
-        except Exception as exc:
-            row["reason"] = f"load_failed:{type(exc).__name__}"
-            inventory.append(row)
-            continue
-
-        row["shape"] = "x".join(str(x) for x in info.shape)
-        row["voxel_sizes"] = ",".join(f"{x:.6g}" for x in info.voxel_sizes)
 
         if not same_grid(reference_info, info):
-            row["reason"] = "grid_mismatch"
-            inventory.append(row)
+            inventory.append(
+                image_row(
+                    candidate=selected_candidate,
+                    selected_path=path,
+                    candidate_path=pattern,
+                    root=root,
+                    included=False,
+                    reason="grid_mismatch",
+                    info=info,
+                )
+            )
             continue
 
-        row["included"] = "1"
-        row["reason"] = "ok"
-        included.append((candidate, path, info))
-        seen_names.add(candidate.name)
-        inventory.append(row)
+        included.append((selected_candidate, path, info))
+        seen_names.add(selected_candidate.name)
+        inventory.append(
+            image_row(
+                candidate=selected_candidate,
+                selected_path=path,
+                candidate_path=pattern,
+                root=root,
+                included=True,
+                reason="ok",
+                info=info,
+            )
+        )
 
     return included, inventory
+
+
+def write_binary_mask(
+    *,
+    mask: np.ndarray,
+    reference_path: Path,
+    output_path: Path,
+    overwrite: bool,
+) -> Path:
+    if output_path.exists() and not overwrite:
+        raise FileExistsError(f"{output_path} exists; pass --overwrite to replace it.")
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    reference_img = nib.load(str(reference_path))
+    mask_img = nib.Nifti1Image(
+        mask.astype(np.uint8),
+        reference_img.affine,
+        reference_img.header,
+    )
+    mask_img.set_data_dtype(np.uint8)
+    nib.save(mask_img, str(output_path))
+    return output_path
 
 
 def choose_or_create_mask(
     *,
     root: Path,
     mask_candidates: Iterable[CandidateMap],
+    explicit_mask: Path | None,
     reference_path: Path,
     reference_info: ImageInfo,
     scalar_paths: list[Path],
     output_dir: Path,
+    threshold: float,
     overwrite: bool,
 ) -> tuple[Path, list[dict[str, str]]]:
     inventory: list[dict[str, str]] = []
-
-    existing = first_existing(root, mask_candidates)
-    if existing is not None:
-        candidate, path, info = existing
-        inventory.append(
-            {
-                "map_name": candidate.name,
-                "role": "mask",
-                "relative_path": str(candidate.relative_path),
-                "absolute_path": str(path.resolve()),
-                "included": "1" if same_grid(reference_info, info) else "0",
-                "reason": "ok" if same_grid(reference_info, info) else "grid_mismatch",
-                "shape": "x".join(str(x) for x in info.shape),
-                "voxel_sizes": ",".join(f"{x:.6g}" for x in info.voxel_sizes),
-            }
-        )
-        if same_grid(reference_info, info):
-            return path, inventory
-
     output_dir.mkdir(parents=True, exist_ok=True)
-    mask_out = output_dir / "derived_valid_intersection_mask.nii.gz"
-    if mask_out.exists() and not overwrite:
-        raise FileExistsError(f"{mask_out} exists; pass --overwrite to replace it.")
+    mask_out = output_dir / "analysis_mask.nii.gz"
+
+    selected: tuple[CandidateMap, Path, ImageInfo, Path] | None = None
+    if explicit_mask is not None:
+        candidate = explicit_candidate(
+            name="analysis_mask", path=explicit_mask, role="mask"
+        )
+        path = resolve_under_root(root, explicit_mask)
+        info = load_image_info(path)
+        selected = (candidate, path, info, explicit_mask)
+    else:
+        selected = first_existing(root, mask_candidates)
+
+    if selected is not None:
+        candidate, path, info, pattern = selected
+        if same_grid(reference_info, info):
+            mask_data = np.asanyarray(nib.load(str(path)).dataobj)
+            mask = np.isfinite(mask_data) & (mask_data > threshold)
+            write_binary_mask(
+                mask=mask,
+                reference_path=reference_path,
+                output_path=mask_out,
+                overwrite=overwrite,
+            )
+            inventory.append(
+                image_row(
+                    candidate=candidate,
+                    selected_path=path,
+                    candidate_path=pattern,
+                    root=root,
+                    included=True,
+                    reason=f"thresholded_at_{threshold:g}",
+                    info=info,
+                )
+            )
+            return mask_out, inventory
+
+        inventory.append(
+            image_row(
+                candidate=candidate,
+                selected_path=path,
+                candidate_path=pattern,
+                root=root,
+                included=False,
+                reason="grid_mismatch",
+                info=info,
+            )
+        )
 
     reference_img = nib.load(str(reference_path))
     reference_data = np.asanyarray(reference_img.dataobj)
@@ -303,24 +633,21 @@ def choose_or_create_mask(
         scalar = np.asanyarray(nib.load(str(scalar_path)).dataobj)
         mask &= np.isfinite(scalar)
 
-    mask_img = nib.Nifti1Image(
-        mask.astype(np.uint8), reference_img.affine, reference_img.header
+    write_binary_mask(
+        mask=mask,
+        reference_path=reference_path,
+        output_path=mask_out,
+        overwrite=overwrite,
     )
-    mask_img.set_data_dtype(np.uint8)
-    nib.save(mask_img, str(mask_out))
 
     inventory.append(
         {
-            "map_name": "derived_valid_intersection_mask",
+            "map_name": "analysis_mask",
             "role": "mask",
-            "relative_path": str(
-                mask_out.relative_to(REPO_ROOT)
-                if mask_out.is_relative_to(REPO_ROOT)
-                else mask_out
-            ),
-            "absolute_path": str(mask_out.resolve()),
+            "candidate_path": "",
+            "selected_path": display_path(mask_out, root=root),
             "included": "1",
-            "reason": "created_from_finite_nonzero_reference_and_finite_scalars",
+            "reason": "created_from_finite_reference_and_scalar_maps",
             "shape": "x".join(str(x) for x in reference_info.shape),
             "voxel_sizes": ",".join(f"{x:.6g}" for x in reference_info.voxel_sizes),
         }
@@ -363,11 +690,7 @@ def make_straight_demo_skeleton(
     min_length: int,
     overwrite: bool,
 ) -> tuple[Path, dict[str, str]]:
-    """Create a private unbranched path skeleton inside a valid mask.
-
-    This is a smoke-test/demo skeleton, not an anatomical tract definition.
-    It avoids feeding a whole-brain mask skeleton into signed graph frames.
-    """
+    """Create an unbranched demonstration skeleton inside the analysis mask."""
 
     axis_lookup = {"i": 0, "j": 1, "k": 2}
     axis = axis_lookup[axis_name]
@@ -420,12 +743,8 @@ def make_straight_demo_skeleton(
     row = {
         "map_name": "demo_single_path_skeleton",
         "role": "skeleton",
-        "relative_path": str(
-            skeleton_out.relative_to(REPO_ROOT)
-            if skeleton_out.is_relative_to(REPO_ROOT)
-            else skeleton_out
-        ),
-        "absolute_path": str(skeleton_out.resolve()),
+        "candidate_path": "",
+        "selected_path": display_path(skeleton_out, root=REPO_ROOT),
         "included": "1",
         "reason": (
             f"created_longest_straight_in_mask_axis_{axis_name}_"
@@ -437,6 +756,49 @@ def make_straight_demo_skeleton(
         ),
     }
     return skeleton_out, row
+
+
+def choose_skeleton(
+    *,
+    root: Path,
+    explicit_skeleton: Path | None,
+    reference_info: ImageInfo,
+    mask_path: Path,
+    reference_path: Path,
+    output_dir: Path,
+    axis_name: str,
+    min_length: int,
+    overwrite: bool,
+) -> tuple[Path, dict[str, str]]:
+    if explicit_skeleton is None:
+        return make_straight_demo_skeleton(
+            mask_path=mask_path,
+            reference_path=reference_path,
+            output_dir=output_dir,
+            axis_name=axis_name,
+            min_length=min_length,
+            overwrite=overwrite,
+        )
+
+    path = resolve_under_root(root, explicit_skeleton)
+    info = load_image_info(path)
+    if not same_grid(reference_info, info):
+        raise RuntimeError(f"Skeleton image does not match reference grid: {path}")
+
+    row = image_row(
+        candidate=explicit_candidate(
+            name="provided_skeleton",
+            path=explicit_skeleton,
+            role="skeleton",
+        ),
+        selected_path=path,
+        candidate_path=explicit_skeleton,
+        root=root,
+        included=True,
+        reason="provided",
+        info=info,
+    )
+    return path, row
 
 
 def write_manifest(
@@ -472,7 +834,10 @@ def write_manifest(
 
     with path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(
-            handle, fieldnames=columns, delimiter="\t", lineterminator="\n"
+            handle,
+            fieldnames=columns,
+            delimiter="\t",
+            lineterminator="\n",
         )
         writer.writeheader()
         writer.writerow(row)
@@ -484,6 +849,7 @@ def write_config(
     subject_id: str,
     manifest: Path,
     output_root: Path,
+    skeleton_strategy: str,
     overwrite: bool,
 ) -> None:
     if path.exists() and not overwrite:
@@ -501,7 +867,7 @@ def write_config(
             "overwrite": True,
         },
         "workflow": {
-            "skeleton_strategy": "provided",
+            "skeleton_strategy": skeleton_strategy,
             "normal_strategy": "frame_graph",
             "sampling_radius_mm": 5.0,
             "sampling_step_mm": 0.5,
@@ -546,8 +912,8 @@ def write_inventory(path: Path, rows: list[dict[str, str]], overwrite: bool) -> 
     columns = [
         "map_name",
         "role",
-        "relative_path",
-        "absolute_path",
+        "candidate_path",
+        "selected_path",
         "included",
         "reason",
         "shape",
@@ -555,7 +921,10 @@ def write_inventory(path: Path, rows: list[dict[str, str]], overwrite: bool) -> 
     ]
     with path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(
-            handle, fieldnames=columns, delimiter="\t", lineterminator="\n"
+            handle,
+            fieldnames=columns,
+            delimiter="\t",
+            lineterminator="\n",
         )
         writer.writeheader()
         writer.writerows(rows)
@@ -573,14 +942,35 @@ def main(argv: list[str] | None = None) -> int:
     config_out = REPO_ROOT / args.config_out
     paper_output_root = REPO_ROOT / args.paper_output_root
 
-    reference_candidates, mask_candidates, scalar_candidates = candidate_maps(
-        args.space
+    reference_candidates, mask_candidates, scalar_candidates = default_candidates(
+        subject_id=args.subject_id,
+        space=args.space,
     )
+
+    if args.reference_image is not None:
+        reference_candidates = [
+            explicit_candidate(
+                name="reference",
+                path=Path(args.reference_image),
+                role="reference",
+            )
+        ]
+
+    scalar_candidates = [
+        *scalar_candidates,
+        *(parse_scalar_map_argument(value) for value in args.scalar_map),
+    ]
+
     selected_reference = first_existing(data_root, reference_candidates)
     if selected_reference is None:
-        raise RuntimeError(f"No usable reference image found for preset: {args.space}")
+        raise RuntimeError(
+            "No usable reference image found. Supply --reference-image or use "
+            "--scalar-map/--space values matching the processed image layout."
+        )
 
-    reference_candidate, reference_path, reference_info = selected_reference
+    reference_candidate, reference_path, reference_info, reference_pattern = (
+        selected_reference
+    )
     scalar_maps, scalar_inventory = collect_scalar_maps(
         data_root,
         scalar_candidates,
@@ -597,13 +987,19 @@ def main(argv: list[str] | None = None) -> int:
     mask_path, mask_inventory = choose_or_create_mask(
         root=data_root,
         mask_candidates=mask_candidates,
+        explicit_mask=Path(args.mask_image) if args.mask_image else None,
         reference_path=reference_path,
         reference_info=reference_info,
         scalar_paths=[path for _, path, _ in scalar_maps],
         output_dir=output_dir,
+        threshold=args.mask_threshold,
         overwrite=args.overwrite,
     )
-    skeleton_path, skeleton_inventory = make_straight_demo_skeleton(
+
+    skeleton_path, skeleton_inventory = choose_skeleton(
+        root=data_root,
+        explicit_skeleton=Path(args.skeleton_image) if args.skeleton_image else None,
+        reference_info=reference_info,
         mask_path=mask_path,
         reference_path=reference_path,
         output_dir=output_dir,
@@ -613,16 +1009,15 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     reference_inventory = [
-        {
-            "map_name": reference_candidate.name,
-            "role": "reference",
-            "relative_path": str(reference_candidate.relative_path),
-            "absolute_path": str(reference_path.resolve()),
-            "included": "1",
-            "reason": "ok",
-            "shape": "x".join(str(x) for x in reference_info.shape),
-            "voxel_sizes": ",".join(f"{x:.6g}" for x in reference_info.voxel_sizes),
-        }
+        image_row(
+            candidate=reference_candidate,
+            selected_path=reference_path,
+            candidate_path=reference_pattern,
+            root=data_root,
+            included=True,
+            reason="ok",
+            info=reference_info,
+        )
     ]
 
     inventory_rows = (
@@ -644,6 +1039,7 @@ def main(argv: list[str] | None = None) -> int:
         subject_id=args.subject_id,
         manifest=manifest_out,
         output_root=paper_output_root,
+        skeleton_strategy="provided",
         overwrite=args.overwrite,
     )
     write_inventory(inventory_out, inventory_rows, args.overwrite)
@@ -652,9 +1048,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Wrote manifest: {manifest_out}")
     print(f"Wrote config:   {config_out}")
     print(f"Wrote inventory:{inventory_out}")
-    print(f"Reference:      {reference_path}")
-    print(f"Mask:           {mask_path}")
-    print(f"Skeleton:       {skeleton_path}")
+    print(f"Reference:      {display_path(reference_path, root=data_root)}")
+    print(f"Mask:           {display_path(mask_path, root=REPO_ROOT)}")
+    print(f"Skeleton:       {display_path(skeleton_path, root=REPO_ROOT)}")
     print(f"Scalar maps:    {', '.join(included)}")
     return 0
 
