@@ -1,5 +1,6 @@
 # TraCSS
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20511199.svg)](https://doi.org/10.5281/zenodo.20511199)
 TraCSS is a Python package for tract-centred cross-sectional profiling of white-matter MRI scalar maps.
 
 The method represents white-matter structure using skeleton or centreline-like support points, estimates local cross-sectional sampling frames, samples scalar maps around each support point, and summarises the resulting profiles as interpretable features. The current implementation focuses on method development, synthetic validation, benchmark comparisons, and reproducible analysis scripts for a first methods paper.
@@ -57,7 +58,11 @@ The `paper_analyses/` folder contains scripts for the first TraCSS methods and v
 
 ## Citation
 
-A software citation file is included in `CITATION.cff`. A paper citation will be added once the methods manuscript is available.
+The initial public development snapshot of TraCSS is archived on Zenodo:
+
+> Chappell, Z. (2026). *TraCSS: Tract-Centred Compressed Spatial Statistics* (v0.1.0-alpha.2). Zenodo. https://doi.org/10.5281/zenodo.20511199
+
+A methods paper citation will be added once the manuscript is available.
 
 ## Licence
 
