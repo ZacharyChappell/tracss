@@ -328,7 +328,6 @@ def choose_or_create_mask(
     return mask_out, inventory
 
 
-
 def longest_true_run(values: np.ndarray) -> tuple[int, int]:
     """Return [start, stop) indices for the longest contiguous True run."""
 
@@ -345,7 +344,10 @@ def longest_true_run(values: np.ndarray) -> tuple[int, int]:
                 best_stop = index
             current_start = None
 
-    if current_start is not None and len(values) - current_start > best_stop - best_start:
+    if (
+        current_start is not None
+        and len(values) - current_start > best_stop - best_start
+    ):
         best_start = current_start
         best_stop = len(values)
 
@@ -435,6 +437,7 @@ def make_straight_demo_skeleton(
         ),
     }
     return skeleton_out, row
+
 
 def write_manifest(
     *,
@@ -623,10 +626,7 @@ def main(argv: list[str] | None = None) -> int:
     ]
 
     inventory_rows = (
-        reference_inventory
-        + mask_inventory
-        + [skeleton_inventory]
-        + scalar_inventory
+        reference_inventory + mask_inventory + [skeleton_inventory] + scalar_inventory
     )
     inventory_out = output_dir / "input_inventory.tsv"
 
