@@ -27,7 +27,7 @@ effect_injection_validation:
     radius_mm: 5.0
 
   effects:
-    - effect_id: null
+    - effect_id: null_effect
       control:
         radius_mm: 5.0
         profile:

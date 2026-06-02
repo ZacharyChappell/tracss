@@ -2,7 +2,6 @@
 
 # ruff: noqa: E402
 
-
 from __future__ import annotations
 
 import argparse
@@ -47,6 +46,8 @@ def main(argv: list[str] | None = None) -> int:
     base_config = dict(section.get("validation_config", {}))
     feature_config = feature_config_from_dict(base_config.pop("feature_config", None))
     base_config.pop("write_outputs", None)
+    base_config.pop("sampling_radius_mm", None)
+    base_config.pop("sampling_step_mm", None)
 
     case_frames = []
     feature_frames = []
