@@ -1,20 +1,25 @@
 """Run simple benchmark comparators on synthetic TraCSS cases.
 
 This script computes ROI, centreline-only, voxelwise, and TBSS-like skeleton
-ingestion baselines directly from synthetic phantoms. TBSS-like output here is
-not FSL TBSS; it is only an ingestion-format smoke test using the known
-synthetic skeleton. External FSL/TBSS benchmarking should be run separately and
-then ingested through ``tracss.benchmarks.tbss``.
+ingestion baselines directly from synthetic phantoms.
+TBSS-like output here is not FSL TBSS; it is only an ingestion-format smoke-
+test using the known synthetic skeleton.
+External FSL/TBSS benchmarking should be run separately and then ingested
+through ``tracss.benchmarks.tbss``.
 """
 
 # ruff: noqa: E402
 
-
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 from tracss.benchmarks import (
     add_benchmark_errors,

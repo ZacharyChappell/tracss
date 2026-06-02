@@ -7,16 +7,19 @@ This analysis compares operational profile-edge definitions:
 - threshold_crossing;
 - half_max.
 
-The oracle target is not a hand-waved anatomical boundary. For each case and
-strategy, the oracle is produced by applying the same profile-edge detector to
-the clean analytic scalar profile sampled on the same offset grid. This makes
-the validation explicit: it tests how robustly each strategy recovers its own
-defined estimand under curvature, width variation, crossings, noise, and
-misregistration.
+The reference target is not a hand-waved anatomical boundary but is detector-specific.
+For each case and strategy, the reference edge is produced by applying the same
+ profile-edge detector to the clean analytic scalar profile sampled on the same offset
+ grid.
+
+This tests how robustly each strategy recovers its own defined estimand under curvature,
+width variation, crossings, noise, and misregistration.
+It should not be interpreted as proof that the detected edge is an anatomical tract
+ boundary!
+
 """
 
 # ruff: noqa: E402
-
 
 from __future__ import annotations
 
@@ -75,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     strategy_specs = expand_strategy_specs(section.get("strategies"))
     base_validation_config = dict(section.get("validation_config", {}))
     base_feature_config = dict(base_validation_config.pop("feature_config", {}) or {})
+    base_validation_config.pop("write_outputs", None)
     base_validation_config.pop("write_outputs", None)
 
     case_manifest_table = case_manifest(cases)

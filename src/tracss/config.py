@@ -150,6 +150,11 @@ def subject_workflow_config_from_dict(
         "normal_sigma_mm",
         "min_gradient",
         "min_curvature",
+        "frame_reference_axes",
+        "max_frame_twist_degrees",
+        "graph_connectivity",
+        "graph_exclude_junction_samples",
+        "graph_min_sample_nodes",
         "write_outputs",
         "write_qc_outputs",
     }

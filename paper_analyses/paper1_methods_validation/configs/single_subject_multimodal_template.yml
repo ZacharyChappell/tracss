@@ -1,8 +1,5 @@
 analysis: single_subject_multimodal_demo
 
-# Copy this file to local/single_subject_multimodal.yml and edit paths there.
-# Do not commit private paths or subject identifiers.
-
 input:
   subject_id: demo_subject
   manifest: local/single_subject_multimodal_manifest.tsv
@@ -13,13 +10,17 @@ output:
 
 workflow:
   skeleton_strategy: mask
-  normal_strategy: reference
+  normal_strategy: frame_graph
   sampling_radius_mm: 5.0
   sampling_step_mm: 0.5
   interpolation_order: 1
   skeleton_threshold: 0.2
   skeleton_min_distance_mm: 1.0
   normal_sigma_mm: 1.0
+  max_frame_twist_degrees: 45.0
+  graph_connectivity: 26
+  graph_exclude_junction_samples: true
+  graph_min_sample_nodes: 2
   min_gradient: 1.0e-8
   min_curvature: 1.0e-10
   write_outputs: true

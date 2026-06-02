@@ -17,6 +17,7 @@ edge_strategy_validation:
   strategies:
     - name: valid_extent
     - name: gradient_peak
+    - name: boundary_change_point
     - name: half_max
     - name: threshold_crossing
       threshold_fractions: [0.25, 0.50, 0.75]

@@ -14,7 +14,6 @@ import pandas as pd
 
 from tracss.io import read_table
 
-
 DEFAULT_METRICS = (
     "mean_absolute_error",
     "median_absolute_error",
@@ -157,7 +156,7 @@ def plot_error_distribution(errors: pd.DataFrame):
         .to_numpy()
         for method in methods
     ]
-    ax.boxplot(data, labels=methods, showfliers=False)
+    ax.boxplot(data, tick_labels=methods, showfliers=False)
     ax.set_xlabel("Benchmark method")
     ax.set_ylabel("absolute error")
     ax.set_title("Benchmark absolute-error distribution")
@@ -177,7 +176,7 @@ def plot_estimate_distribution(estimates: pd.DataFrame):
         .to_numpy()
         for method in methods
     ]
-    ax.boxplot(data, labels=methods, showfliers=False)
+    ax.boxplot(data, tick_labels=methods, showfliers=False)
     ax.set_xlabel("Benchmark method")
     ax.set_ylabel("benchmark estimate")
     ax.set_title("Benchmark estimate distribution")

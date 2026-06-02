@@ -143,3 +143,42 @@ def test_edge_table_from_profiles_returns_one_row_per_profile() -> None:
     assert {"edge_strategy", "left_edge_offset_mm", "right_edge_offset_mm"}.issubset(
         table.columns
     )
+
+
+def test_boundary_change_point_edges_detect_stable_step_boundaries() -> None:
+    from tracss.core.edges import detect_boundary_change_point_edges
+
+    values = np.array([0.1, 0.1, 0.1, 1.0, 1.0, 1.0, 0.1, 0.1, 0.1])
+    offsets = np.array([-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0])
+    valid = np.ones_like(values, dtype=bool)
+
+    edges = detect_boundary_change_point_edges(
+        values=values,
+        valid=valid,
+        offsets_mm=offsets,
+        min_window_samples=2,
+    )
+
+    assert edges.ok
+    assert edges.left is not None
+    assert edges.right is not None
+    assert edges.left.offset_mm == pytest.approx(-2.0)
+    assert edges.right.offset_mm == pytest.approx(2.0)
+    assert edges.left.confidence > 0.5
+    assert edges.right.confidence > 0.5
+
+
+def test_detect_profile_edges_dispatches_boundary_change_point() -> None:
+    values = np.array([0.1, 0.1, 0.1, 1.0, 1.0, 1.0, 0.1, 0.1, 0.1])
+    offsets = np.array([-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0])
+    valid = np.ones_like(values, dtype=bool)
+
+    edges = detect_profile_edges(
+        values=values,
+        valid=valid,
+        offsets_mm=offsets,
+        strategy="boundary_change_point",
+    )
+
+    assert edges.ok
+    assert edges.strategy == "boundary_change_point"

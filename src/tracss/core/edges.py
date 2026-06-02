@@ -1,33 +1,31 @@
 """Profile-level edge detection for TraCSS.
 
-This module defines explicit edge-selection strategies for one-dimensional
-cross-sectional profiles sampled around a skeleton point.
-
-Important terminology
----------------------
 These functions detect *profile edges*, not complete anatomical tract-boundary
-surfaces. A profile edge is an operational left/right location selected from a
-sampled signed profile.
+ surfaces.A profile edge is an operational left/right location selected from a
+ sampled signed profile.
 
 Implemented strategies
 ----------------------
 ``valid_extent``
-    Select the most negative and most positive valid support samples.
+    Select the most negative and most positive valid support samples. This is a mask/
+     support-boundary strategy.
 
 ``gradient_peak``
-    Select side-specific strongest scalar transitions adjacent to the profile
-    centre. This is a scalar-transition edge strategy.
+    Select the side-specific strongest single first-difference transition. This is a
+     simple scalar-transition baseline and is NOT the main tissue-boundary detector.
 
 ``threshold_crossing``
-    Select side-specific crossing points at a fraction between the centre value
-    and the side endpoint value.
+    Select side-specific crossing points at a fraction between the centre value and the
+     side endpoint value.
 
 ``half_max``
     Special case of ``threshold_crossing`` using a 0.5 fraction.
 
-The separation between support-boundary, scalar-transition, and threshold
-definitions is deliberate. It prevents the term "edge" from being overloaded in
-methods text and validation analyses.
+``boundary_change_point``
+    Select side-specific candidate boundaries that maximise a local two-window
+     regime-change score. This is intended to approximate a visually interpretable
+     tissue-contrast edge: a stable transition between aninner profile regime and an
+     outer profile regime, not merely an isolated spike.
 """
 
 from __future__ import annotations
@@ -47,6 +45,7 @@ ProfileEdgeStrategy = Literal[
     "gradient_peak",
     "threshold_crossing",
     "half_max",
+    "boundary_change_point",
 ]
 
 
@@ -61,6 +60,19 @@ class ProfileEdgePoint:
     gradient: float
     confidence: float
     status: str
+
+    def as_dict(self, prefix: str | None = None) -> dict[str, object]:
+        """Return this edge point as a flat dictionary."""
+
+        name = prefix or f"{self.side}_edge"
+        return {
+            f"{name}_offset_mm": self.offset_mm,
+            f"{name}_value": self.value,
+            f"{name}_sample_index": self.sample_index,
+            f"{name}_gradient": self.gradient,
+            f"{name}_confidence": self.confidence,
+            f"{name}_status": self.status,
+        }
 
 
 @dataclass(frozen=True)
@@ -81,87 +93,51 @@ class ProfileEdges:
 
     @property
     def width_mm(self) -> float:
-        """Signed right-left profile width in millimetres."""
+        """Distance between detected left and right edges."""
 
-        if self.left is None or self.right is None:
+        if not self.ok or self.left is None or self.right is None:
             return float("nan")
         return float(self.right.offset_mm - self.left.offset_mm)
 
-    @property
-    def mean_confidence(self) -> float:
-        """Mean confidence across available edge points."""
+    def _edge_confidence(self) -> float:
+        """Return mean confidence across detected left/right edges."""
 
         confidences = [
-            edge.confidence
-            for edge in (self.left, self.right)
-            if edge is not None and np.isfinite(edge.confidence)
+            point.confidence
+            for point in (self.left, self.right)
+            if point is not None and np.isfinite(point.confidence)
         ]
         if not confidences:
             return float("nan")
         return float(np.mean(confidences))
 
-    def as_dict(self, *, prefix: str = "") -> dict[str, float | int | str | None]:
-        """Return JSON/table-friendly edge metadata."""
+    def as_dict(self) -> dict[str, object]:
+        """Return detected edges using the public feature-table schema."""
 
-        left = self.left
-        right = self.right
-        return {
-            f"{prefix}edge_strategy": self.strategy,
-            f"{prefix}edge_status": self.status,
-            f"{prefix}edge_threshold_fraction": self.threshold_fraction,
-            f"{prefix}edge_confidence": self.mean_confidence,
-            f"{prefix}left_edge_offset_mm": left.offset_mm if left else np.nan,
-            f"{prefix}left_edge_value": left.value if left else np.nan,
-            f"{prefix}left_edge_sample_index": left.sample_index if left else -1,
-            f"{prefix}left_edge_gradient": left.gradient if left else np.nan,
-            f"{prefix}left_edge_confidence": left.confidence if left else np.nan,
-            f"{prefix}right_edge_offset_mm": right.offset_mm if right else np.nan,
-            f"{prefix}right_edge_value": right.value if right else np.nan,
-            f"{prefix}right_edge_sample_index": right.sample_index if right else -1,
-            f"{prefix}right_edge_gradient": right.gradient if right else np.nan,
-            f"{prefix}right_edge_confidence": right.confidence if right else np.nan,
-            f"{prefix}profile_width_mm": self.width_mm,
+        row: dict[str, object] = {
+            "edge_strategy": self.strategy,
+            "edge_status": self.status,
+            "edge_threshold_fraction": self.threshold_fraction,
+            "edge_confidence": self._edge_confidence(),
+            "profile_width_mm": self.width_mm,
         }
 
+        for side_name, point in (("left_edge", self.left), ("right_edge", self.right)):
+            if point is None:
+                row.update(
+                    {
+                        f"{side_name}_offset_mm": np.nan,
+                        f"{side_name}_value": np.nan,
+                        f"{side_name}_sample_index": pd.NA,
+                        f"{side_name}_gradient": np.nan,
+                        f"{side_name}_confidence": np.nan,
+                        f"{side_name}_status": "missing",
+                    }
+                )
+            else:
+                row.update(point.as_dict(prefix=side_name))
 
-def detect_profile_edges(
-    values: ArrayLike,
-    valid: ArrayLike,
-    offsets_mm: ArrayLike,
-    *,
-    strategy: ProfileEdgeStrategy = "valid_extent",
-    threshold_fraction: float = 0.5,
-    eps: float = 1e-12,
-) -> ProfileEdges:
-    """Detect left and right profile edges using a named strategy."""
-
-    vals, valids, offsets = validate_profile_edge_inputs(
-        values,
-        valid,
-        offsets_mm,
-    )
-    if strategy == "valid_extent":
-        return detect_valid_extent_edges(vals, valids, offsets, eps=eps)
-    if strategy == "gradient_peak":
-        return detect_gradient_peak_edges(vals, valids, offsets, eps=eps)
-    if strategy == "threshold_crossing":
-        return detect_threshold_crossing_edges(
-            vals,
-            valids,
-            offsets,
-            threshold_fraction=threshold_fraction,
-            eps=eps,
-        )
-    if strategy == "half_max":
-        return detect_threshold_crossing_edges(
-            vals,
-            valids,
-            offsets,
-            threshold_fraction=0.5,
-            eps=eps,
-            strategy_name="half_max",
-        )
-    raise ValueError(f"Unknown profile-edge strategy: {strategy!r}.")
+        return row
 
 
 def validate_profile_edge_inputs(
@@ -169,24 +145,7 @@ def validate_profile_edge_inputs(
     valid: ArrayLike,
     offsets_mm: ArrayLike,
 ) -> tuple[FloatArray, BoolArray, FloatArray]:
-    """Validate and coerce 1D profile arrays for edge detection."""
-
-    vals, valids, offsets = _validate_profile_arrays_minimal(
-        values,
-        valid,
-        offsets_mm,
-    )
-    if vals.size < 3:
-        raise ValueError("At least three profile samples are required.")
-    return vals, valids, offsets
-
-
-def _validate_profile_arrays_minimal(
-    values: ArrayLike,
-    valid: ArrayLike,
-    offsets_mm: ArrayLike,
-) -> tuple[FloatArray, BoolArray, FloatArray]:
-    """Validate and coerce 1D profile arrays without edge-specific length rules."""
+    """Validate and coerce 1D profile arrays."""
 
     vals = np.asarray(values, dtype=float).reshape(-1)
     valids = np.asarray(valid, dtype=bool).reshape(-1)
@@ -196,52 +155,78 @@ def _validate_profile_arrays_minimal(
         raise ValueError("values, valid, and offsets_mm must be one-dimensional.")
     if not (vals.shape == valids.shape == offsets.shape):
         raise ValueError("values, valid, and offsets_mm must have matching shapes.")
-    if vals.size == 0:
-        raise ValueError("At least one profile sample is required.")
+    if vals.size < 2:
+        raise ValueError("At least two profile samples are required.")
     if not np.all(np.isfinite(offsets)):
-        raise ValueError("offsets_mm contains non-finite values.")
+        raise ValueError("offsets_mm must be finite.")
     if not np.all(np.diff(offsets) > 0):
         raise ValueError("offsets_mm must be strictly increasing.")
 
-    finite = np.isfinite(vals)
-    return vals, valids & finite, offsets
+    valids = valids & np.isfinite(vals)
+    return vals, valids, offsets
+
+
+def valid_side_indices(
+    valid: ArrayLike,
+    offsets_mm: ArrayLike,
+) -> tuple[NDArray[np.integer], NDArray[np.integer]]:
+    """Return valid negative- and positive-offset sample indices."""
+
+    valids = np.asarray(valid, dtype=bool).reshape(-1)
+    offsets = np.asarray(offsets_mm, dtype=float).reshape(-1)
+    if valids.shape != offsets.shape:
+        raise ValueError("valid and offsets_mm must have matching shapes.")
+
+    left = np.flatnonzero(valids & (offsets < 0))
+    right = np.flatnonzero(valids & (offsets > 0))
+    return left.astype(int), right.astype(int)
+
+
+def interpolate_profile_centre(
+    values: ArrayLike,
+    valid: ArrayLike,
+    offsets_mm: ArrayLike,
+) -> float:
+    """Return profile value at offset 0, interpolating if zero is absent."""
+
+    vals, valids, offsets = validate_profile_edge_inputs(values, valid, offsets_mm)
+    exact_zero = np.flatnonzero(valids & np.isclose(offsets, 0.0))
+    if exact_zero.size:
+        return float(vals[int(exact_zero[0])])
+
+    usable = valids & np.isfinite(vals)
+    if not np.any(offsets[usable] < 0) or not np.any(offsets[usable] > 0):
+        raise ValueError("Valid samples must span zero to interpolate centre value.")
+
+    return float(np.interp(0.0, offsets[usable], vals[usable]))
 
 
 def detect_valid_extent_edges(
     values: ArrayLike,
     valid: ArrayLike,
     offsets_mm: ArrayLike,
-    *,
-    eps: float = 1e-12,
 ) -> ProfileEdges:
-    """Select the most negative and most positive valid side samples."""
+    """Detect mask/support-boundary edges."""
 
     vals, valids, offsets = validate_profile_edge_inputs(values, valid, offsets_mm)
-    left_indices, right_indices = valid_side_indices(valids, offsets)
+    left, right = valid_side_indices(valids, offsets)
+    if left.size == 0 or right.size == 0:
+        return ProfileEdges(None, None, "valid_extent", "missing_left_or_right_edge")
 
-    if left_indices.size == 0 or right_indices.size == 0:
-        return _failed_edges("valid_extent", "missing_left_or_right_edge")
-
-    left_idx = int(left_indices[np.argmin(offsets[left_indices])])
-    right_idx = int(right_indices[np.argmax(offsets[right_indices])])
-    scale = _profile_dynamic_range(vals, valids, eps=eps)
+    gradients = _sample_gradients(vals, offsets)
+    left_idx = int(left[0])
+    right_idx = int(right[-1])
 
     return ProfileEdges(
-        left=_edge_point(
-            "left",
-            left_idx,
-            vals,
-            offsets,
-            gradient=_local_gradient(vals, offsets, left_idx),
-            confidence=_value_separation_confidence(vals, valids, left_idx, eps=scale),
-        ),
-        right=_edge_point(
+        left=_make_edge_point("left", left_idx, vals, offsets, gradients, 1.0, "ok"),
+        right=_make_edge_point(
             "right",
             right_idx,
             vals,
             offsets,
-            gradient=_local_gradient(vals, offsets, right_idx),
-            confidence=_value_separation_confidence(vals, valids, right_idx, eps=scale),
+            gradients,
+            1.0,
+            "ok",
         ),
         strategy="valid_extent",
         status="ok",
@@ -252,73 +237,42 @@ def detect_gradient_peak_edges(
     values: ArrayLike,
     valid: ArrayLike,
     offsets_mm: ArrayLike,
-    *,
-    eps: float = 1e-12,
 ) -> ProfileEdges:
-    """Detect side-specific strongest scalar-transition edges.
+    """Detect strongest single-transition edges on each side.
 
-    The selected sample is the side sample adjacent to the interval with largest
-    absolute derivative on that side of the centre. For the left side, this
-    means the negative-offset sample immediately outside the strongest
-    left-side transition. For the right side, this means the positive-offset
-    sample immediately outside the strongest right-side transition.
+    This is retained as a simple scalar-transition baseline. It is intentionally
+    less robust than ``boundary_change_point`` because it can select isolated
+    spikes.
     """
 
     vals, valids, offsets = validate_profile_edge_inputs(values, valid, offsets_mm)
-    if np.sum(valids) < 3:
-        return _failed_edges("gradient_peak", "insufficient_valid_samples")
+    left_idx = _strongest_transition_index(vals, valids, offsets, side="left")
+    right_idx = _strongest_transition_index(vals, valids, offsets, side="right")
+    if left_idx is None or right_idx is None:
+        return ProfileEdges(None, None, "gradient_peak", "missing_left_or_right_edge")
 
-    left_candidates = []
-    right_candidates = []
-
-    for idx in range(vals.size - 1):
-        if not (valids[idx] and valids[idx + 1]):
-            continue
-
-        x0 = offsets[idx]
-        x1 = offsets[idx + 1]
-        if x1 <= x0:
-            continue
-
-        derivative = (vals[idx + 1] - vals[idx]) / (x1 - x0)
-        magnitude = abs(float(derivative))
-
-        if x0 < 0 <= x1 or x1 <= 0:
-            sample_idx = idx
-            if offsets[sample_idx] < 0:
-                left_candidates.append((magnitude, abs(derivative), sample_idx))
-
-        if x0 <= 0 < x1 or x0 >= 0:
-            sample_idx = idx + 1
-            if offsets[sample_idx] > 0:
-                right_candidates.append((magnitude, abs(derivative), sample_idx))
-
-    if not left_candidates or not right_candidates:
-        return _failed_edges("gradient_peak", "missing_left_or_right_edge")
-
-    left_idx = int(max(left_candidates, key=lambda item: item[0])[2])
-    right_idx = int(max(right_candidates, key=lambda item: item[0])[2])
-
-    scale = max(_profile_dynamic_range(vals, valids, eps=eps), eps)
-    left_grad = _local_gradient(vals, offsets, left_idx)
-    right_grad = _local_gradient(vals, offsets, right_idx)
+    gradients = _sample_gradients(vals, offsets)
+    max_grad = np.nanmax(np.abs(gradients[valids]))
+    denom = max(float(max_grad), 1e-12)
 
     return ProfileEdges(
-        left=_edge_point(
+        left=_make_edge_point(
             "left",
             left_idx,
             vals,
             offsets,
-            gradient=left_grad,
-            confidence=min(abs(left_grad) / scale, 1.0),
+            gradients,
+            abs(float(gradients[left_idx])) / denom,
+            "ok",
         ),
-        right=_edge_point(
+        right=_make_edge_point(
             "right",
             right_idx,
             vals,
             offsets,
-            gradient=right_grad,
-            confidence=min(abs(right_grad) / scale, 1.0),
+            gradients,
+            abs(float(gradients[right_idx])) / denom,
+            "ok",
         ),
         strategy="gradient_peak",
         status="ok",
@@ -332,113 +286,178 @@ def detect_threshold_crossing_edges(
     *,
     threshold_fraction: float = 0.5,
     eps: float = 1e-12,
-    strategy_name: str = "threshold_crossing",
 ) -> ProfileEdges:
-    """Detect edges by side-specific centre-to-endpoint threshold crossings.
+    """Detect side-specific fractional transition edges."""
 
-    For each side, this identifies the valid sample whose value is closest to
-    the target value:
-
-    ``target = centre + threshold_fraction * (side_endpoint - centre)``
-
-    where the side endpoint is the valid-support edge on that side.
-    """
-
-    if not np.isfinite(threshold_fraction) or not 0 <= threshold_fraction <= 1:
+    if not np.isfinite(threshold_fraction) or not (0 <= threshold_fraction <= 1):
         raise ValueError("threshold_fraction must lie in [0, 1].")
+    if not np.isfinite(eps) or eps <= 0:
+        raise ValueError("eps must be finite and positive.")
 
     vals, valids, offsets = validate_profile_edge_inputs(values, valid, offsets_mm)
-    support_edges = detect_valid_extent_edges(vals, valids, offsets, eps=eps)
-    if not support_edges.ok:
-        return _failed_edges(strategy_name, support_edges.status)
+    left, right = valid_side_indices(valids, offsets)
+    if left.size == 0 or right.size == 0:
+        return ProfileEdges(
+            None,
+            None,
+            "threshold_crossing",
+            "missing_left_or_right_edge",
+            threshold_fraction,
+        )
 
     centre = interpolate_profile_centre(vals, valids, offsets)
-    if not np.isfinite(centre):
-        return _failed_edges(strategy_name, "missing_centre_value")
+    left_endpoint = vals[int(left[0])]
+    right_endpoint = vals[int(right[-1])]
+    left_target = centre + threshold_fraction * (left_endpoint - centre)
+    right_target = centre + threshold_fraction * (right_endpoint - centre)
 
-    left_indices, right_indices = valid_side_indices(valids, offsets)
-    left_target = centre + threshold_fraction * (support_edges.left.value - centre)
-    right_target = centre + threshold_fraction * (support_edges.right.value - centre)
-
-    left_idx = _closest_value_index(vals, left_indices, target=left_target)
-    right_idx = _closest_value_index(vals, right_indices, target=right_target)
+    left_idx = _closest_value_index(vals, left, target=left_target)
+    right_idx = _closest_value_index(vals, right, target=right_target)
     if left_idx is None or right_idx is None:
-        return _failed_edges(strategy_name, "missing_left_or_right_edge")
+        return ProfileEdges(
+            None,
+            None,
+            "threshold_crossing",
+            "missing_left_or_right_edge",
+            threshold_fraction,
+        )
 
-    scale = _profile_dynamic_range(vals, valids, eps=eps)
-
+    gradients = _sample_gradients(vals, offsets)
     return ProfileEdges(
-        left=_edge_point(
-            "left",
-            left_idx,
-            vals,
-            offsets,
-            gradient=_local_gradient(vals, offsets, left_idx),
-            confidence=_threshold_confidence(vals[left_idx], left_target, scale),
-        ),
-        right=_edge_point(
+        left=_make_edge_point("left", left_idx, vals, offsets, gradients, 1.0, "ok"),
+        right=_make_edge_point(
             "right",
             right_idx,
             vals,
             offsets,
-            gradient=_local_gradient(vals, offsets, right_idx),
-            confidence=_threshold_confidence(vals[right_idx], right_target, scale),
+            gradients,
+            1.0,
+            "ok",
         ),
-        strategy=strategy_name,
+        strategy="threshold_crossing",
         status="ok",
-        threshold_fraction=float(threshold_fraction),
+        threshold_fraction=threshold_fraction,
     )
 
 
-def valid_side_indices(
-    valid: ArrayLike,
-    offsets_mm: ArrayLike,
-) -> tuple[NDArray[np.integer], NDArray[np.integer]]:
-    """Return valid negative-offset and positive-offset sample indices."""
-
-    valids = np.asarray(valid, dtype=bool).reshape(-1)
-    offsets = np.asarray(offsets_mm, dtype=float).reshape(-1)
-    if valids.shape != offsets.shape:
-        raise ValueError("valid and offsets_mm must have matching shapes.")
-    left = np.flatnonzero(valids & (offsets < 0))
-    right = np.flatnonzero(valids & (offsets > 0))
-    return left, right
-
-
-def interpolate_profile_centre(
+def detect_boundary_change_point_edges(
     values: ArrayLike,
     valid: ArrayLike,
     offsets_mm: ArrayLike,
-) -> float:
-    """Interpolate profile value at signed offset zero.
+    *,
+    min_window_samples: int = 1,
+    smoothness_weight: float = 0.25,
+) -> ProfileEdges:
+    """Detect scalar-derived tissue-boundary candidates by local change point.
 
-    Centre interpolation is intentionally less restrictive than edge detection:
-    it only requires at least one finite valid sample at zero, or two finite
-    valid samples that straddle zero.
+    For each candidate sample on each side of the profile centre, the method
+    compares an inner window nearer the skeleton with an outer window farther
+    from the skeleton. The score rewards a large standardised mean difference,
+    penalises isolated non-smooth spikes, and requires support on both sides of
+    the candidate.
     """
 
-    vals, valids, offsets = _validate_profile_arrays_minimal(
-        values,
-        valid,
-        offsets_mm,
+    if min_window_samples < 1:
+        raise ValueError("min_window_samples must be positive.")
+    if not np.isfinite(smoothness_weight) or smoothness_weight < 0:
+        raise ValueError("smoothness_weight must be finite and non-negative.")
+
+    vals, valids, offsets = validate_profile_edge_inputs(values, valid, offsets_mm)
+
+    left_idx, left_conf = _best_change_point_index(
+        vals,
+        valids,
+        offsets,
+        side="left",
+        min_window_samples=min_window_samples,
+        smoothness_weight=smoothness_weight,
     )
-    valid_offsets = offsets[valids]
-    valid_values = vals[valids]
+    right_idx, right_conf = _best_change_point_index(
+        vals,
+        valids,
+        offsets,
+        side="right",
+        min_window_samples=min_window_samples,
+        smoothness_weight=smoothness_weight,
+    )
 
-    if valid_offsets.size == 0:
-        return float("nan")
+    if left_idx is None or right_idx is None:
+        return ProfileEdges(
+            None,
+            None,
+            "boundary_change_point",
+            "missing_left_or_right_edge",
+        )
 
-    zero_match = np.isclose(valid_offsets, 0.0)
-    if np.any(zero_match):
-        return float(valid_values[np.flatnonzero(zero_match)[0]])
+    gradients = _sample_gradients(vals, offsets)
+    return ProfileEdges(
+        left=_make_edge_point(
+            "left",
+            left_idx,
+            vals,
+            offsets,
+            gradients,
+            left_conf,
+            "ok",
+        ),
+        right=_make_edge_point(
+            "right",
+            right_idx,
+            vals,
+            offsets,
+            gradients,
+            right_conf,
+            "ok",
+        ),
+        strategy="boundary_change_point",
+        status="ok",
+    )
 
-    if valid_offsets.size < 2:
-        return float("nan")
-    if np.min(valid_offsets) > 0 or np.max(valid_offsets) < 0:
-        return float("nan")
 
-    order = np.argsort(valid_offsets)
-    return float(np.interp(0.0, valid_offsets[order], valid_values[order]))
+def detect_profile_edges(
+    values: ArrayLike,
+    valid: ArrayLike,
+    offsets_mm: ArrayLike,
+    *,
+    strategy: ProfileEdgeStrategy = "valid_extent",
+    threshold_fraction: float = 0.5,
+    eps: float = 1e-12,
+) -> ProfileEdges:
+    """Dispatch profile-edge detection by strategy."""
+
+    if not np.isfinite(eps) or eps <= 0:
+        raise ValueError("eps must be finite and positive.")
+
+    if strategy == "valid_extent":
+        return detect_valid_extent_edges(values, valid, offsets_mm)
+    if strategy == "gradient_peak":
+        return detect_gradient_peak_edges(values, valid, offsets_mm)
+    if strategy == "threshold_crossing":
+        return detect_threshold_crossing_edges(
+            values,
+            valid,
+            offsets_mm,
+            threshold_fraction=threshold_fraction,
+            eps=eps,
+        )
+    if strategy == "half_max":
+        edges = detect_threshold_crossing_edges(
+            values,
+            valid,
+            offsets_mm,
+            threshold_fraction=0.5,
+        )
+        return ProfileEdges(
+            left=edges.left,
+            right=edges.right,
+            strategy="half_max",
+            status=edges.status,
+            threshold_fraction=0.5,
+        )
+    if strategy == "boundary_change_point":
+        return detect_boundary_change_point_edges(values, valid, offsets_mm)
+
+    raise ValueError(f"Unknown edge strategy: {strategy!r}.")
 
 
 def edge_table_from_profiles(
@@ -448,107 +467,191 @@ def edge_table_from_profiles(
     *,
     strategy: ProfileEdgeStrategy = "valid_extent",
     threshold_fraction: float = 0.5,
+    eps: float = 1e-12,
 ) -> pd.DataFrame:
-    """Return one-row-per-profile edge metadata from profile matrices."""
+    """Return one edge-summary row per sampled profile."""
+
+    if not np.isfinite(eps) or eps <= 0:
+        raise ValueError("eps must be finite and positive.")
 
     vals = np.asarray(values, dtype=float)
     valids = np.asarray(valid, dtype=bool)
-    offsets = np.asarray(offsets_mm, dtype=float).reshape(-1)
+    offsets = np.asarray(offsets_mm, dtype=float)
 
-    if vals.ndim != 2:
-        raise ValueError("values must have shape (n_profiles, n_offsets).")
-    if valids.shape != vals.shape:
-        raise ValueError("valid must match values shape.")
-    if offsets.shape != (vals.shape[1],):
+    if vals.ndim != 2 or valids.ndim != 2:
+        raise ValueError("values and valid must be two-dimensional.")
+    if vals.shape != valids.shape:
+        raise ValueError("values and valid must have matching shapes.")
+    if vals.shape[1] != offsets.size:
         raise ValueError("offsets_mm length must match profile width.")
 
     rows = []
-    for profile_index in range(vals.shape[0]):
+    for idx in range(vals.shape[0]):
         edges = detect_profile_edges(
-            vals[profile_index],
-            valids[profile_index],
+            vals[idx],
+            valids[idx],
             offsets,
             strategy=strategy,
             threshold_fraction=threshold_fraction,
+            eps=eps,
         )
-        rows.append(
-            {
-                "profile_row": profile_index,
-                **edges.as_dict(),
-            }
-        )
+        rows.append(_edge_row(idx, edges))
+
     return pd.DataFrame.from_records(rows)
 
 
-def _edge_point(
+def _edge_row(profile_index: int, edges: ProfileEdges) -> dict[str, object]:
+    row: dict[str, object] = {
+        "profile_index": int(profile_index),
+        "edge_strategy": edges.strategy,
+        "edge_status": edges.status,
+        "edge_threshold_fraction": edges.threshold_fraction,
+        "profile_width_mm": edges.width_mm,
+    }
+    for side in ("left", "right"):
+        point = getattr(edges, side)
+        prefix = f"{side}_edge"
+        row[f"{prefix}_offset_mm"] = point.offset_mm if point is not None else np.nan
+        row[f"{prefix}_value"] = point.value if point is not None else np.nan
+        row[f"{prefix}_sample_index"] = (
+            point.sample_index if point is not None else pd.NA
+        )
+        row[f"{prefix}_gradient"] = point.gradient if point is not None else np.nan
+        row[f"{prefix}_confidence"] = point.confidence if point is not None else np.nan
+    return row
+
+
+def _make_edge_point(
     side: Literal["left", "right"],
     index: int,
     values: FloatArray,
     offsets: FloatArray,
-    *,
-    gradient: float,
+    gradients: FloatArray,
     confidence: float,
+    status: str,
 ) -> ProfileEdgePoint:
     return ProfileEdgePoint(
         side=side,
         offset_mm=float(offsets[index]),
         value=float(values[index]),
         sample_index=int(index),
-        gradient=float(gradient),
-        confidence=float(confidence),
-        status="ok",
-    )
-
-
-def _failed_edges(strategy: str, status: str) -> ProfileEdges:
-    return ProfileEdges(
-        left=None,
-        right=None,
-        strategy=strategy,
+        gradient=float(gradients[index]),
+        confidence=float(np.clip(confidence, 0.0, 1.0)),
         status=status,
     )
 
 
-def _profile_dynamic_range(
+def _sample_gradients(values: FloatArray, offsets: FloatArray) -> FloatArray:
+    if values.size == 2:
+        grad = np.diff(values) / np.diff(offsets)
+        return np.repeat(grad, 2).astype(float)
+    return np.gradient(values, offsets).astype(float)
+
+
+def _strongest_transition_index(
     values: FloatArray,
     valid: BoolArray,
+    offsets: FloatArray,
     *,
-    eps: float,
-) -> float:
-    vals = values[valid]
-    if vals.size == 0:
-        return float(eps)
-    dynamic_range = float(np.nanmax(vals) - np.nanmin(vals))
-    return max(dynamic_range, float(eps))
+    side: Literal["left", "right"],
+) -> int | None:
+    candidates: list[tuple[float, int]] = []
+    for left_idx in range(values.size - 1):
+        right_idx = left_idx + 1
+        if not (valid[left_idx] and valid[right_idx]):
+            continue
+        if side == "left" and not (offsets[left_idx] < 0 and offsets[right_idx] <= 0):
+            continue
+        if side == "right" and not (offsets[left_idx] >= 0 and offsets[right_idx] > 0):
+            continue
+
+        step = offsets[right_idx] - offsets[left_idx]
+        if step <= 0:
+            continue
+        gradient = abs((values[right_idx] - values[left_idx]) / step)
+        chosen = left_idx if side == "left" else right_idx
+        candidates.append((float(gradient), int(chosen)))
+
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: (item[0], -abs(offsets[item[1]])))
+    return int(candidates[-1][1])
 
 
-def _local_gradient(values: FloatArray, offsets: FloatArray, index: int) -> float:
-    if index <= 0:
-        return float((values[1] - values[0]) / (offsets[1] - offsets[0]))
-    if index >= values.size - 1:
-        return float((values[-1] - values[-2]) / (offsets[-1] - offsets[-2]))
-    return float(
-        (values[index + 1] - values[index - 1])
-        / (offsets[index + 1] - offsets[index - 1])
-    )
-
-
-def _value_separation_confidence(
+def _best_change_point_index(
     values: FloatArray,
     valid: BoolArray,
-    index: int,
+    offsets: FloatArray,
     *,
-    eps: float,
+    side: Literal["left", "right"],
+    min_window_samples: int,
+    smoothness_weight: float,
+) -> tuple[int | None, float]:
+    side_indices = _ordered_side_indices(valid, offsets, side=side)
+    if side_indices.size < (2 * min_window_samples + 1):
+        return None, 0.0
+
+    scores: list[tuple[float, int]] = []
+    for pos in range(min_window_samples, side_indices.size - min_window_samples):
+        idx = int(side_indices[pos])
+        inner = side_indices[pos - min_window_samples : pos]
+        outer = side_indices[pos + 1 : pos + 1 + min_window_samples]
+
+        inner_values = values[inner]
+        outer_values = values[outer]
+        pooled_sd = _pooled_sd(inner_values, outer_values)
+        contrast = abs(float(np.mean(outer_values) - np.mean(inner_values)))
+        standardised = contrast / max(pooled_sd, 1e-12)
+
+        spike_penalty = _local_spike_penalty(values, side_indices, pos)
+        score = standardised / (1.0 + smoothness_weight * spike_penalty)
+        if np.isfinite(score):
+            scores.append((float(score), idx))
+
+    if not scores:
+        return None, 0.0
+
+    scores.sort(key=lambda item: (item[0], -abs(offsets[item[1]])))
+    best_score, best_idx = scores[-1]
+    confidence = best_score / (1.0 + best_score)
+    return int(best_idx), float(confidence)
+
+
+def _ordered_side_indices(
+    valid: BoolArray,
+    offsets: FloatArray,
+    *,
+    side: Literal["left", "right"],
+) -> NDArray[np.integer]:
+    """Return centre-outward valid indices for one profile side."""
+
+    if side == "left":
+        indices = np.flatnonzero(valid & (offsets <= 0))
+        return indices[::-1].astype(int)
+
+    indices = np.flatnonzero(valid & (offsets >= 0))
+    return indices.astype(int)
+
+
+def _pooled_sd(a: FloatArray, b: FloatArray) -> float:
+    if a.size + b.size <= 2:
+        return 0.0
+    centred = np.concatenate([a - np.mean(a), b - np.mean(b)])
+    return float(np.sqrt(np.mean(centred * centred)))
+
+
+def _local_spike_penalty(
+    values: FloatArray,
+    side_indices: NDArray[np.integer],
+    pos: int,
 ) -> float:
-    centre = np.nanmedian(values[valid])
-    return float(min(abs(values[index] - centre) / max(eps, 1e-12), 1.0))
-
-
-def _threshold_confidence(value: float, target: float, scale: float) -> float:
-    if scale <= 0 or not np.isfinite(scale):
-        return float("nan")
-    error = abs(value - target) / scale
-    return float(max(0.0, 1.0 - error))
+    lo = max(0, pos - 2)
+    hi = min(side_indices.size, pos + 3)
+    local = values[side_indices[lo:hi]]
+    if local.size < 3:
+        return 0.0
+    second = np.diff(local, n=2)
+    return float(np.nanmean(np.abs(second)))
 
 
 def _closest_value_index(
@@ -560,10 +663,9 @@ def _closest_value_index(
     if indices.size == 0:
         return None
     distance = np.abs(values[indices] - target)
-    if not np.all(np.isfinite(distance)):
-        finite = np.isfinite(distance)
-        if not np.any(finite):
-            return None
-        indices = indices[finite]
-        distance = distance[finite]
+    finite = np.isfinite(distance)
+    if not np.any(finite):
+        return None
+    indices = indices[finite]
+    distance = distance[finite]
     return int(indices[np.argmin(distance)])
